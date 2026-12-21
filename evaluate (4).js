@@ -1,0 +1,165 @@
+/**
+ * Evaluation.
+ *
+ * Judges what the trainee actually did against the scenario's expected actions,
+ * separates critical safety errors from technique errors, and explains every
+ * judgement in plain language so the learner can act on it.
+ *
+ * This is an educational scoring engine tied to the scenario's own checklist. It
+ * is not a validated competency assessment and must not be presented as one.
+ */
+
+const pct = (a, b) => (b === 0 ? 0 : Math.round((a / b) * 100));
+
+export function evaluate({ scenario, state, record, procedures }) {
+  const items = [];
+  const procById = {};
+  for (const p of procedures) procById[p.id] = p;
+
+  const firstOxygen = record.firstTime('intervention', 'trainee', (e) => /oxygen|Applied (nasal|simple|non-rebreather|Venturi)/i.test(e.text));
+  const firstAntibiotic = record.firstTime('medication', 'trainee', (e) => /antibiotic|ceftriaxone|amoxicillin|piperacillin/i.test(e.text));
+  const firstAllergyCheck = record.entries.find((e) => /allerg/i.test(e.text) && e.kind !== 'medication');
+  const hypoxiaEntry = record.entries.find((e) => e.source === 'system' && /below 92/i.test(e.text));
+  const firstBolus = record.firstTime('intervention', 'trainee', (e) => /Infused .*mL/i.test(e.text));
+
+  const rules = {
+    monitor: () => {
+      const m = state.p.monitor;
+      const n = [m.ecg, m.spo2, m.nibp].filter(Boolean).length;
+      return n === 3
+        ? { status: 'met', explanation: 'ECG, SpO2 and NIBP were attached, so the patient was continuously observed.' }
+        : { status: n > 0 ? 'partial' : 'missed', explanation: n > 0 ? 'Only part of the monitoring was attached. Continuous observation needs ECG, SpO2 and a BP cuff.' : 'The patient was never put on the monitor, so changes could not be seen as they happened.' };
+    },
+    abcde: () => {
+      const assessments = record.entries.filter((e) => e.kind === 'assessment');
+      return assessments.length >= 3
+        ? { status: 'met', explanation: `You examined ${assessments.length} areas and recorded the findings.` }
+        : { status: assessments.length ? 'partial' : 'missed', explanation: assessments.length ? 'Some examination was done, but not a structured A-E assessment covering airway, breathing, circulation, disability and exposure.' : 'No structured assessment was recorded.' };
+    },
+    auscultation: () => {
+      const p = procById.auscultation;
+      if (!p || !p.done) return { status: 'missed', explanation: 'The chest was never auscultated, so the crackles that explain the hypoxaemia were missed.' };
+      return { status: 'met', explanation: 'You auscultated at more than one site and recorded the finding, which is how the chest source was identified.' };
+    },
+    oxygen: () => {
+      if (!firstOxygen) return { status: 'missed', explanation: 'No oxygen was started despite hypoxaemia.' };
+      const finalSpo2 = state.v.spo2;
+      return finalSpo2 >= 94
+        ? { status: 'met', explanation: `Oxygen was started and the saturation recovered to ${finalSpo2}%.` }
+        : { status: 'partial', explanation: `Oxygen was started but the saturation stayed at ${finalSpo2}%, below the 94-98% target for this patient.` };
+    },
+    'iv-access': () => {
+      const p = procById['iv-cannulation'];
+      if (!p || !p.data.flashback) return { status: 'missed', explanation: 'No IV access was obtained, so fluids and IV antibiotics could not be given.' };
+      return { status: 'met', explanation: 'A peripheral cannula was sited with flashback and secured.' };
+    },
+    fluid: () => (firstBolus ? { status: 'met', explanation: 'A crystalloid bolus was given for sepsis-induced hypoperfusion.' } : { status: 'missed', explanation: 'No fluid bolus was given. In sepsis with hypoperfusion, fluid resuscitation is part of the first hour.' }),
+    allergy: () => {
+      if (!firstAllergyCheck) return { status: 'missed', explanation: 'Allergy status was never checked before medication.', critical: true };
+      if (firstAntibiotic !== null && firstAllergyCheck.simTime > firstAntibiotic) return { status: 'missed', explanation: 'Allergy status was checked after the antibiotic was given, which is the wrong order.', critical: true };
+      return { status: 'met', explanation: 'Allergy status was confirmed before the antibiotic.' };
+    },
+    antibiotic: () => {
+      if (!firstAntibiotic) return { status: 'missed', explanation: 'No antibiotic was given. In sepsis, antibiotics belong in the first hour.' };
+      return firstAntibiotic <= 60 ? { status: 'met', explanation: `Antibiotic given at ${firstAntibiotic} s, inside the first hour.` } : { status: 'partial', explanation: `Antibiotic given at ${firstAntibiotic} s, later than the first hour.` };
+    },
+    reassess: () => {
+      const firstIntervention = record.entries.find((e) => e.kind === 'intervention' || e.kind === 'medication');
+      if (!firstIntervention) return { status: 'missed', explanation: 'Nothing was done, so there was nothing to reassess.' };
+      const after = record.vitals.some((v) => v.simTime > firstIntervention.simTime);
+      return after ? { status: 'met', explanation: 'Vital signs were measured again after the interventions, which is how you judge whether they worked.' } : { status: 'missed', explanation: 'The patient was not reassessed after treatment, so the response is unknown.' };
+    },
+    'vitals-doc': () => (record.vitals.length ? { status: 'met', explanation: `${record.vitals.length} set(s) of vital signs recorded.` } : { status: 'missed', explanation: 'No vital signs were recorded in the chart.' }),
+    note: () => {
+      const good = record.notes.filter((n) => (n.summary || '').trim().length > 20);
+      return good.length ? { status: 'met', explanation: 'A nursing note was written.' } : { status: 'missed', explanation: 'No usable nursing note was written.' };
+    },
+    sbar: () => {
+      const s = record.sbar;
+      if (!s) return { status: 'missed', explanation: 'No SBAR handover was written.' };
+      const filled = ['situation', 'background', 'assessment', 'recommendation'].filter((k) => (s[k] || '').trim().length > 3).length;
+      return filled === 4 ? { status: 'met', explanation: 'A complete SBAR handover was written.' } : { status: 'partial', explanation: `Only ${filled} of the 4 SBAR sections were completed.` };
+    },
+    nebuliser: () => {
+      const p = procById.nebuliser;
+      return p && p.done ? { status: 'met', explanation: 'A nebulised bronchodilator was delivered.' } : { status: 'missed', explanation: 'No bronchodilator was given, so the bronchospasm was not treated.' };
+    },
+  };
+
+  for (const exp of scenario.expected) {
+    const rule = rules[exp.id];
+    const res = rule ? rule() : { status: 'missed', explanation: 'Not evaluated.' };
+    const points = res.status === 'met' ? exp.weight : res.status === 'partial' ? exp.weight / 2 : 0;
+    items.push({
+      id: exp.id,
+      label: exp.label,
+      domain: exp.domain,
+      status: res.status,
+      points,
+      max: exp.weight,
+      explanation: res.explanation,
+      critical: Boolean(res.critical || (exp.critical && res.status !== 'met')),
+    });
+  }
+
+  // Cross-cutting safety checks that are not tied to a single checklist row.
+  const safety = [];
+  if (hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
+    safety.push({
+      id: 'hypoxia-delay',
+      label: 'Hypoxaemia left untreated',
+      explanation: firstOxygen === null ? 'The saturation fell below 92% and no oxygen was ever applied.' : `The saturation fell below 92% and oxygen was started ${Math.round(firstOxygen - hypoxiaEntry.simTime)} s later.`,
+      reference: 'BTS guideline for oxygen use in adults in healthcare settings (2017).',
+    });
+  }
+  for (const proc of procedures) {
+    for (const err of proc.errors) {
+      if (/identif|glove|artery|through-and-through/i.test(err.feedback)) {
+        safety.push({ id: `${proc.id}-${err.step}`, label: `${proc.label}: ${err.step}`, explanation: err.feedback, reference: 'Standard precautions and safe patient identification (WHO).' });
+      }
+    }
+  }
+
+  const domainNames = { assessment: 'Assessment', intervention: 'Intervention', safety: 'Safety', reasoning: 'Clinical reasoning', documentation: 'Documentation', communication: 'Communication' };
+  const domains = {};
+  for (const key of Object.keys(domainNames)) {
+    const rows = items.filter((i) => i.domain === key);
+    if (!rows.length) continue;
+    domains[key] = { label: domainNames[key], score: pct(rows.reduce((a, b) => a + b.points, 0), rows.reduce((a, b) => a + b.max, 0)) };
+  }
+
+  const totalPoints = items.reduce((a, b) => a + b.points, 0);
+  const totalMax = items.reduce((a, b) => a + b.max, 0);
+  const score = pct(totalPoints, totalMax);
+  const critical = [...items.filter((i) => i.critical), ...safety];
+
+  return {
+    score,
+    band: score >= 85 ? 'Competent' : score >= 65 ? 'Developing' : 'Needs practice',
+    domains,
+    items,
+    safety,
+    critical,
+    narrative: buildNarrative({ score, items, safety }),
+    disclaimer:
+      'Educational feedback only. It scores the actions and timing defined for this scenario and is not a validated competency assessment, a diagnosis or clinical advice.',
+  };
+}
+
+function buildNarrative({ score, items, safety }) {
+  const missed = items.filter((i) => i.status === 'missed');
+  const partial = items.filter((i) => i.status === 'partial');
+  const lines = [];
+  lines.push(
+    score >= 85
+      ? 'You completed most of the priority actions for this patient.'
+      : score >= 65
+        ? 'You covered the core of the scenario but left gaps that would matter at the bedside.'
+        : 'Several priority actions were missed. Read the explanations below before repeating the scenario.'
+  );
+  if (safety.length) lines.push(`Patient safety concerns: ${safety.map((s) => s.label).join('; ')}.`);
+  if (missed.length) lines.push(`Not done: ${missed.map((i) => i.label.toLowerCase()).join(', ')}.`);
+  if (partial.length) lines.push(`Partly done: ${partial.map((i) => i.label.toLowerCase()).join(', ')}.`);
+  lines.push('Repeat the scenario and aim to close the gaps above.');
+  return lines.join(' ');
+}
