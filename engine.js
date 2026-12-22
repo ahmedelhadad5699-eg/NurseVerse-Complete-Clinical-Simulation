@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=21';
+import { defaultVent, ventDerived } from './vent.js?v=22';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -38,11 +38,35 @@ export function spo2FromPao2(pao2, pH = 7.4, temp = 37) {
   return clamp(sat * 100, 0, 100);
 }
 
-/** Alveolar gas equation -> arterial PO2, with a shunt fraction. */
-export function pao2From({ fio2, paco2, shunt, diffusion = 1 }) {
-  const paO2Alv = fio2 * (760 - 47) - paco2 / 0.8;
-  const arterial = paO2Alv * (1 - clamp(shunt, 0, 0.6)) * diffusion;
-  return clamp(arterial, 20, 600);
+/**
+ * Alveolar gas equation -> arterial PO2, with a real shunt equation.
+ *
+ * Shunt is not a dilution of the alveolar oxygen: the shunted blood never sees
+ * the alveolus at all, so what mixes is oxygen CONTENT, not partial pressure.
+ * The capillary content is computed at the alveolar PO2, the mixed venous
+ * content from the assumed venous saturation, the two are mixed by flow, and
+ * the content equation is then inverted to recover the arterial PO2. That is
+ * why a shunt of 0.5 keeps a patient at about 90 percent on 40 percent oxygen
+ * however high the inspired fraction is pushed.
+ *
+ * Reference: standard shunt equation, CcO2 = 1.34 x Hb x SaO2 + 0.003 x PO2
+ * (see any physiology text; the numbers here are teaching approximations).
+ */
+export function pao2From({ fio2, paco2, shunt, diffusion = 1, hb = 15, svo2 = 0.7, pvo2 = 40 }) {
+  const paO2Alv = Math.max(20, fio2 * (760 - 47) - paco2 / 0.8);
+  const qs = clamp(shunt, 0, 0.6);
+  const ccO2 = 1.34 * hb * (spo2FromPao2(paO2Alv) / 100) + 0.003 * paO2Alv;
+  const cvO2 = 1.34 * hb * svo2 + 0.003 * pvo2;
+  const caO2 = ccO2 * (1 - qs) + cvO2 * qs;
+  let lo = 20;
+  let hi = 600;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const c = 1.34 * hb * (spo2FromPao2(mid) / 100) + 0.003 * mid;
+    if (c < caO2) lo = mid;
+    else hi = mid;
+  }
+  return clamp(((lo + hi) / 2) * diffusion, 20, 600);
 }
 
 /** Henderson-Hasselbalch, simplified. */
@@ -74,9 +98,16 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     vt: profile.vt ?? 480, // mL
     compliance: profile.compliance ?? 1.0, // relative; 1 = normal
     airwayResistance: profile.airwayResistance ?? 1.0,
+    baseResistance: profile.airwayResistance ?? 1.0,
+    // Retained airway secretions (0..1). Only the ICU case starts with any; a
+    // case that does not set it never sees this code change anything.
+    secretions: profile.secretions ?? 0,
+    // Transient desaturation from a suction pass taken without pre-oxygenation.
+    hypoxiaPenalty: 0,
     shunt: profile.shunt ?? 0.03,
     shuntBase: profile.shunt ?? 0.03,
     fio2: profile.fio2 ?? 0.21,
+    hb: profile.hb ?? 15, // g/dL, used by the shunt equation
     oxygenDevice: null,
     paco2: profile.paco2 ?? 40,
     pao2: profile.pao2 ?? 95,
@@ -91,6 +122,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     potassium: profile.potassium ?? 4.2,
     // Neuro / renal / perfusion
     consciousness: profile.consciousness ?? 1, // 1 alert .. 0 unresponsive
+    sedated: profile.sedated ?? false, // a sedated patient's consciousness is held down by the drugs
     urineRate: 1.0, // mL/kg/h
     painScore: profile.painScore ?? 2, // 0..10
     // Rhythm control
@@ -100,7 +132,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // Measurement gating (nothing shows on a monitor that is not attached)
     monitor: { ecg: false, spo2: false, nibp: false },
     // Ventilation
-    vent: defaultVent(),
+    vent: { ...defaultVent(), ...(profile.vent || {}) },
     // Bookkeeping
     t: 0,
     ended: false,
@@ -164,12 +196,13 @@ export function recompute(state) {
 
   // Gas exchange
   const pH = pHFrom({ hco3: p.hco3, paco2: p.paco2 });
-  p.pao2 = pao2From({ fio2: p.fio2, paco2: p.paco2, shunt: shuntEff });
+  p.pao2 = pao2From({ fio2: p.fio2, paco2: p.paco2, shunt: shuntEff, hb: p.hb });
   const spo2 = spo2FromPao2Safe(p.pao2, pH, p.temp);
   const perf = perfusionIndex(p, h);
 
   // Consciousness: driven by cerebral perfusion, oxygenation, glucose, fever.
-  const cTarget = consciousnessTarget(p, h, spo2);
+  let cTarget = consciousnessTarget(p, h, spo2);
+  if (p.sedated) cTarget = Math.min(cTarget, 0.35); // sedation, not the patient's own level of alertness
   p.consciousness = p.consciousness + (cTarget - p.consciousness) * 0.06;
 
   // Urine output falls with renal hypoperfusion.
@@ -272,6 +305,21 @@ export function step(state, dt) {
     // Fever follows the infection, capped, and is blunted late in shock.
     const feverTarget = 36.8 + 2.4 * p.infection * (1 - 0.35 * clamp(p.sepsisDrive, 0, 1));
     p.temp += (feverTarget - p.temp) * 0.01 * dt * 60 / 60;
+  }
+
+  // ---- Airway secretions ---------------------------------------------------
+  // Retained secretions narrow the airway and add shunt until they are cleared.
+  // Both effects are recomputed every tick, so clearing them recovers the
+  // patient rather than leaving a permanent mark.
+  if (p.secretions > 0.01) {
+    p.airwayResistance = clamp(p.baseResistance * (1 + 0.9 * p.secretions), 0.5, 4);
+    p.shunt = clamp(p.shunt + 0.3 * p.secretions, 0.01, 0.6);
+  }
+  // A suction pass taken without pre-oxygenation leaves a desaturation that
+  // decays over about ninety seconds: the student sees it on the monitor.
+  if (p.hypoxiaPenalty > 0) {
+    p.hypoxiaPenalty = clamp(p.hypoxiaPenalty - dt / 120, 0, 1);
+    p.shunt = clamp(p.shunt + 0.28 * p.hypoxiaPenalty, 0.01, 0.75);
   }
 
   // ---- Cardiovascular ------------------------------------------------------
