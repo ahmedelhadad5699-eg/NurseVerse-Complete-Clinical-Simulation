@@ -8,7 +8,7 @@
  * The sounds requested here are synthesised by audio.js from the same numbers.
  */
 
-import { clamp } from './engine.js?v=13';
+import { clamp } from './engine.js?v=21';
 
 export const EXAM_SITES = [
   { id: 'general', label: 'General appearance', techniques: ['inspect'] },
