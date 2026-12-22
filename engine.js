@@ -1,0 +1,449 @@
+import { defaultVent, ventDerived } from './vent.js';
+/**
+ * NurseVerse Complete Clinical Simulation - central physiology engine.
+ *
+ * One deterministic, tick-based model of the patient. It owns the numbers that
+ * everything else reads: the monitor, the ECG generator, the examination
+ * findings, the audio, the scenario triggers and the evaluation.
+ *
+ * Educational model, NOT a medical device and NOT clinically validated.
+ * It encodes widely taught qualitative relationships plus deliberately simple
+ * quantitative approximations; see CLINICAL-REFERENCES.md for sources and for
+ * the list of what this model does not represent.
+ *
+ * Units: seconds for time, bpm, mmHg, %, degrees C, mmol/L, L/min.
+ * Pure functions only: no DOM, no timers, no audio, no rendering.
+ */
+
+export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/** Deterministic PRNG so a scenario replays identically from a seed. */
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Approximate oxygen-haemoglobin dissociation curve (Hill equation). */
+export function spo2FromPao2(pao2, pH = 7.4, temp = 37) {
+  // P50 shifts right (higher) with acidosis, hypercapnia and fever.
+  const p50 = 26.6 * (1 + 0.45 * (7.4 - pH)) * (1 + 0.012 * (temp - 37));
+  const n = 2.7;
+  const p = Math.max(1, pao2);
+  const sat = Math.pow(p, n) / (Math.pow(p, n) + Math.pow(p50, n));
+  return clamp(sat * 100, 0, 100);
+}
+
+/** Alveolar gas equation -> arterial PO2, with a shunt fraction. */
+export function pao2From({ fio2, paco2, shunt, diffusion = 1 }) {
+  const paO2Alv = fio2 * (760 - 47) - paco2 / 0.8;
+  const arterial = paO2Alv * (1 - clamp(shunt, 0, 0.6)) * diffusion;
+  return clamp(arterial, 20, 600);
+}
+
+/** Henderson-Hasselbalch, simplified. */
+export function pHFrom({ hco3, paco2 }) {
+  const ratio = hco3 / Math.max(0.8, 0.03 * paco2);
+  return clamp(6.1 + Math.log10(ratio), 6.6, 7.8);
+}
+
+/**
+ * Create the mutable physiological state for a patient profile.
+ * Profile fields are documented in patient.js; every one has a default here so
+ * a new department only has to supply what is different.
+ */
+export function createState(profile, seed = 20261222, scenarioId = null) {
+  const p = {
+    age: profile.age ?? 40,
+    weightKg: profile.weightKg ?? 70,
+    sex: profile.sex ?? 'male',
+    // Cardiovascular
+    vol: profile.vol ?? 1.0, // relative intravascular volume, 1 = euvolemic
+    svr: profile.svr ?? 1.0, // relative systemic vascular resistance
+    svrBase: profile.svr ?? 1.0,
+    contractility: profile.contractility ?? 1.0,
+    artCompliance: profile.artCompliance ?? 1.6, // mL/mmHg
+    hrSet: profile.hr ?? 76,
+    hr: profile.hr ?? 76,
+    // Respiratory
+    rr: profile.rr ?? 14,
+    vt: profile.vt ?? 480, // mL
+    compliance: profile.compliance ?? 1.0, // relative; 1 = normal
+    airwayResistance: profile.airwayResistance ?? 1.0,
+    shunt: profile.shunt ?? 0.03,
+    shuntBase: profile.shunt ?? 0.03,
+    fio2: profile.fio2 ?? 0.21,
+    oxygenDevice: null,
+    paco2: profile.paco2 ?? 40,
+    pao2: profile.pao2 ?? 95,
+    // Metabolic / infection
+    temp: profile.temp ?? 37.0,
+    infection: profile.infection ?? 0, // 0..1 source load
+    sepsisDrive: profile.sepsisDrive ?? 0, // vasodilation / leak from sepsis
+    lactate: profile.lactate ?? 1.0,
+    hco3: profile.hco3 ?? 24,
+    glucose: profile.glucose ?? 5.5,
+    potassium: profile.potassium ?? 4.2,
+    // Neuro / renal / perfusion
+    consciousness: profile.consciousness ?? 1, // 1 alert .. 0 unresponsive
+    urineRate: 1.0, // mL/kg/h
+    painScore: profile.painScore ?? 2, // 0..10
+    // Rhythm control
+    rhythm: profile.rhythm ?? 'sinus',
+    rhythmRate: profile.hr ?? 76,
+    irregularity: 0,
+    // Measurement gating (nothing shows on a monitor that is not attached)
+    monitor: { ecg: false, spo2: false, nibp: false },
+    // Ventilation
+    vent: defaultVent(),
+    // Bookkeeping
+    t: 0,
+    ended: false,
+    flags: {},
+    log: [],
+  };
+  // Start the patient in the state their sepsis drive implies, so the first
+  // reading is coherent rather than a transient.
+  p.svr = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 1.3);
+  const rng = mulberry32(seed);
+  const state = {
+    p,
+    v: {},
+    rng,
+    seed,
+    scenarioId,
+    tickCount: 0,
+  };
+  recompute(state);
+  return state;
+}
+
+/** Derived haemodynamics from the parameter set. */
+function haemodynamics(p, preloadFactor = 1) {
+  const preload = clamp(p.vol, 0.35, 1.2);
+  // Frank-Starling: stroke volume rises with preload, then flattens.
+  const sv = 70 * p.contractility * Math.pow(preload, 1.15) * (1 - 0.25 * Math.max(0, preload - 1.05)) * clamp(preloadFactor, 0.4, 1.1);
+  const hrEff = clamp(p.hr, 30, 200);
+  const co = (hrEff * sv) / 1000; // L/min
+  const svrAbs = 18.6 * p.svr; // mmHg * min / L
+  const map = clamp(co * svrAbs, 15, 180);
+  const pp = clamp(sv / p.artCompliance, 8, 110);
+  const sbp = clamp(map + 0.66 * pp, 30, 260);
+  const dbp = clamp(map - 0.34 * pp, 10, 160);
+  return { sv, co, map, sbp, dbp, pp };
+}
+
+/** Tissue perfusion index 0..1.2, the shared driver of organ effects. */
+function perfusionIndex(p, h) {
+  const pressure = clamp((h.map - 35) / 40, 0, 1.05);
+  const flow = clamp(h.co / 4.2, 0, 1.1);
+  const oxygen = clamp((p.pao2 - 35) / 45, 0.05, 1);
+  const anaemiaish = 1;
+  return clamp(pressure * flow * oxygen * anaemiaish, 0, 1.2);
+}
+
+/** Recompute the observable vitals from the parameters. Call after every tick. */
+export function recompute(state) {
+  const p = state.p;
+  const vent = p.vent;
+  let shuntEff = p.shunt;
+  let preloadFactor = 1;
+  if (vent && vent.on) {
+    if (!vent.d) vent.d = ventDerived(p, vent);
+    // The ventilator owns the inspired oxygen and recruits (or overdistends) lung.
+    p.fio2 = vent.fio2;
+    shuntEff = clamp(p.shunt * vent.d.shuntFactor, 0.01, 0.6);
+    preloadFactor = vent.d.preloadFactor;
+  }
+  const h = haemodynamics(p, preloadFactor);
+
+  // Gas exchange
+  const pH = pHFrom({ hco3: p.hco3, paco2: p.paco2 });
+  p.pao2 = pao2From({ fio2: p.fio2, paco2: p.paco2, shunt: shuntEff });
+  const spo2 = spo2FromPao2Safe(p.pao2, pH, p.temp);
+  const perf = perfusionIndex(p, h);
+
+  // Consciousness: driven by cerebral perfusion, oxygenation, glucose, fever.
+  const cTarget = consciousnessTarget(p, h, spo2);
+  p.consciousness = p.consciousness + (cTarget - p.consciousness) * 0.06;
+
+  // Urine output falls with renal hypoperfusion.
+  const renal = clamp((h.map - 50) / 30, 0, 1) * clamp(h.co / 4.0, 0, 1);
+  p.urineRate = clamp(1.0 * renal, 0, 2.5);
+
+  const noise = (amp) => (state.rng() - 0.5) * 2 * amp;
+
+  state.v = {
+    hr: Math.round(clamp(p.hr + noise(1.2), 20, 220)),
+    sbp: Math.round(clamp(h.sbp + noise(1.5), 30, 260)),
+    dbp: Math.round(clamp(h.dbp + noise(1.2), 10, 150)),
+    map: Math.round(clamp(h.map + noise(1.2), 15, 180)),
+    rr: Math.round(clamp(p.rr + noise(0.4), 4, 60)),
+    spo2: Math.round(clamp(spo2 + noise(0.6), 40, 100)),
+    temp: Math.round((p.temp + noise(0.05)) * 10) / 10,
+    co: Math.round(h.co * 10) / 10,
+    sv: Math.round(h.sv),
+    pao2: Math.round(p.pao2),
+    paco2: Math.round(p.paco2),
+    ph: Math.round(pH * 100) / 100,
+    lactate: Math.round(p.lactate * 10) / 10,
+    glucose: Math.round(p.glucose * 10) / 10,
+    potassium: Math.round(p.potassium * 10) / 10,
+    urineRate: Math.round(p.urineRate * 100) / 100,
+    consciousness: Math.round(p.consciousness * 100) / 100,
+    avpu: avpuFrom(p.consciousness),
+    gcs: gcsFrom(p.consciousness),
+    capRefill: Math.round(capRefillSeconds(p, h) * 10) / 10,
+    perfusion: Math.round(perf * 100) / 100,
+    rhythm: p.rhythm,
+    workOfBreathing: Math.round(workOfBreathing(p, spo2) * 100) / 100,
+  };
+  return state.v;
+}
+
+function spo2FromPao2Safe(pao2, pH, temp) {
+  return spo2FromPao2(pao2, pH, temp);
+}
+
+function consciousnessTarget(p, h, spo2) {
+  let target = 1;
+  if (h.map < 60) target -= (60 - h.map) / 45;
+  if (spo2 < 90) target -= (90 - spo2) / 45;
+  if (p.paco2 > 60) target -= (p.paco2 - 60) / 60;
+  if (p.glucose < 3.5) target -= (3.5 - p.glucose) / 3;
+  if (p.temp > 39.5) target -= (p.temp - 39.5) / 4;
+  target -= clamp(p.sepsisDrive, 0, 1) * 0.22; // sepsis-associated encephalopathy
+  return clamp(target, 0, 1);
+}
+
+export function avpuFrom(c) {
+  if (c > 0.85) return 'A';
+  if (c > 0.6) return 'V';
+  if (c > 0.35) return 'P';
+  return 'U';
+}
+
+export function gcsFrom(c) {
+  // Teaching approximation: GCS 15 down to 3, monotonic with consciousness.
+  return Math.round(clamp(3 + 12 * c, 3, 15));
+}
+
+function capRefillSeconds(p, h) {
+  let s = 2.0;
+  s += clamp((70 - h.map) / 12, 0, 4);
+  s += clamp((4.2 - h.co) * 0.9, 0, 3);
+  if (p.temp < 36) s += (36 - p.temp) * 0.6;
+  return clamp(s, 1, 9);
+}
+
+function workOfBreathing(p, spo2) {
+  // 0..1 scale: effort the patient is visibly making.
+  const rrPart = clamp((p.rr - 18) / 22, 0, 1);
+  const compliancePart = clamp((1 - p.compliance) * 1.2, 0, 1);
+  const oxyPart = clamp((94 - spo2) / 12, 0, 1);
+  return clamp(0.5 * rrPart + 0.3 * compliancePart + 0.4 * oxyPart, 0, 1);
+}
+
+/**
+ * Advance the model by dt seconds.
+ * Disease progression, baroreflex, gas exchange and metabolism all move here.
+ */
+export function step(state, dt) {
+  const p = state.p;
+  if (state.p.ended) return state;
+  dt = clamp(dt, 0, 1);
+  p.t += dt;
+  state.tickCount += 1;
+
+  // ---- Infection / sepsis drive -------------------------------------------
+  // Untreated infection worsens; antibiotics reduce it over minutes.
+  if (p.infection > 0) {
+    const growth = p.antibioticActive ? -0.02 : 0.004 * (0.4 + p.infection);
+    p.infection = clamp(p.infection + growth * dt, 0, 1);
+    p.sepsisDrive = clamp(p.sepsisDrive + (p.infection - p.sepsisDrive) * 0.02 * dt, 0, 1);
+    // Consolidation and oedema worsen gas exchange as the infection grows.
+    p.shunt = clamp(p.shuntBase * (1 + 0.55 * p.infection), 0, 0.55);
+    // Fever follows the infection, capped, and is blunted late in shock.
+    const feverTarget = 36.8 + 2.4 * p.infection * (1 - 0.35 * clamp(p.sepsisDrive, 0, 1));
+    p.temp += (feverTarget - p.temp) * 0.01 * dt * 60 / 60;
+  }
+
+  // ---- Cardiovascular ------------------------------------------------------
+  // Baroreflex: heart rate rises as MAP falls; sepsis adds sympathetic drive.
+  const mapNow = haemodynamics(p).map;
+  const baro = clamp((88 - mapNow) * 1.0, -22, 52);
+  const feverDrive = clamp((p.temp - 37) * 6, 0, 22);
+  const painDrive = p.painScore * 1.5;
+  const sepsisHR = p.sepsisDrive * 18;
+  const hrTarget = clamp(p.hrSet + baro + feverDrive + painDrive + sepsisHR, 40, 165);
+  p.hr += (hrTarget - p.hr) * clamp(dt / 12, 0, 1);
+
+  // Sepsis: vasodilation and capillary leak.
+  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 1.3);
+  p.svr += (svrTarget - p.svr) * clamp(dt / 30, 0, 1);
+  if (p.sepsisDrive > 0.2) {
+    p.vol = clamp(p.vol - 0.00035 * p.sepsisDrive * dt, 0.4, 1.3);
+  }
+
+  // ---- Respiratory ---------------------------------------------------------
+  // Respiratory drive from hypoxaemia, hypercapnia and acidosis.
+  const spo2Now = spo2FromPao2(p.pao2, pHFrom({ hco3: p.hco3, paco2: p.paco2 }), p.temp);
+  const hypoxicDrive = clamp((94 - spo2Now) * 1.1, 0, 22);
+  // Increased work of breathing from stiff lungs raises the rate.
+  const workDrive = clamp((1 - p.compliance) * 40, 0, 16);
+  const co2Drive = clamp((p.paco2 - 40) * 0.45, 0, 14);
+  const acidDrive = clamp((7.35 - pHFrom({ hco3: p.hco3, paco2: p.paco2 })) * 40, 0, 10);
+  // Exhaustion lowers the achievable respiratory rate (see the asthma script beat).
+  const fatigueFactor = p.flags && p.flags.fatigue ? 0.55 : 1;
+  const rrTarget = clamp((13 + hypoxicDrive + co2Drive + acidDrive + workDrive) * fatigueFactor, 6, 38);
+  p.rr += (rrTarget - p.rr) * clamp(dt / 10, 0, 1);
+
+  // Tidal volume falls as compliance falls and as rate climbs (shallow breathing).
+  const vtTarget = clamp(480 * p.compliance * (1 - 0.15 * clamp((p.rr - 20) / 26, 0, 1)), 120, 700);
+  p.vt += (vtTarget - p.vt) * clamp(dt / 20, 0, 1);
+
+  // Alveolar ventilation and CO2 balance.
+  let va = Math.max(0.6, (p.rr * (p.vt - 120)) / 1000); // L/min
+  if (p.vent && p.vent.on) {
+    // Ventilation is delivered by the machine (plus whatever the patient triggers).
+    p.vent.d = ventDerived(p, p.vent);
+    va = Math.max(0.3, p.vent.d.va);
+    p.vent.minutesOn += dt / 60;
+    if (p.vent.fio2 > 0.6) {
+      p.vent.highFio2Minutes += dt / 60;
+      // Sustained high inspired oxygen slowly causes absorption atelectasis.
+      if (p.vent.highFio2Minutes > 20) p.shuntBase = clamp(p.shuntBase + 0.00001 * dt, 0, 0.5);
+    } else {
+      p.vent.highFio2Minutes = 0;
+    }
+  }
+  const vco2 = 0.22 * (1 + 0.25 * p.sepsisDrive + 0.1 * clamp((p.temp - 37) / 2, 0, 1));
+  const paco2Target = clamp((0.863 * vco2 * 1000) / va, 18, 110);
+  p.paco2 += (paco2Target - p.paco2) * clamp(dt / 45, 0, 1);
+
+  // ---- Acid-base and lactate ----------------------------------------------
+  const perf = perfusionIndex(p, haemodynamics(p));
+  const lactateProd = perf < 0.9 ? (0.9 - perf) * 0.012 : 0;
+  const lactateClear = p.lactate > 2 && perf > 0.95 ? 0.003 : 0;
+  p.lactate = clamp(p.lactate + (lactateProd - lactateClear) * dt, 0.4, 20);
+  // Bicarbonate: renal compensation is slow, metabolic acidosis is faster.
+  const hco3Target = clamp(24 - 0.55 * (p.lactate - 1), 6, 30);
+  p.hco3 += (hco3Target - p.hco3) * clamp(dt / 120, 0, 1);
+
+  // ---- Rhythm triggers -----------------------------------------------------
+  rhythmTick(state, dt);
+
+  // ---- Glucose drift under stress -----------------------------------------
+  if (p.sepsisDrive > 0.3 || p.infection > 0.5) {
+    p.glucose = clamp(p.glucose + 0.004 * dt, 3, 20);
+  }
+
+  recompute(state);
+  return state;
+}
+
+/**
+ * Rhythm evolution. Sinus rate follows the heart rate; triggers can switch the
+ * patient into atrial fibrillation (hypoxia + sepsis) or ectopy.
+ */
+function rhythmTick(state, dt) {
+  const p = state.p;
+  if (p.rhythm === 'sinus') {
+    p.rhythmRate = p.hr;
+    if (!p.flags.af && (p.pao2 < 62 && p.sepsisDrive > 0.35) && state.rng() < 0.002 * dt * 60) {
+      p.rhythm = 'af';
+      p.flags.af = true;
+      p.irregularity = 0.35;
+      logEvent(state, 'system', 'rhythm', 'Cardiac rhythm changed to atrial fibrillation');
+    }
+  } else if (p.rhythm === 'sinus') {
+    // Ectopy rises with hypoxaemia and electrolyte disturbance.
+    const ectopy = clamp((72 - p.pao2) / 40 + (p.potassium > 5.2 ? 0.4 : 0), 0, 1);
+    p.flags.pvc = ectopy > 0.25 ? ectopy * 0.6 : 0;
+  }
+  if (p.rhythm === 'af') {
+    p.rhythmRate = clamp(p.hr * 1.1, 60, 170);
+    p.irregularity = 0.35;
+  }
+}
+
+export function logEvent(state, source, kind, text, extra = {}) {
+  state.p.log.push({ t: Math.round(state.p.t), source, kind, text, ...extra });
+}
+
+/**
+ * Apply a clinical intervention. Returns a result object the UI can report.
+ * Every intervention is a deliberate clinical act with an observable effect.
+ */
+export function applyIntervention(state, action) {
+  const p = state.p;
+  const out = { ok: true, message: '' };
+  switch (action.type) {
+    case 'oxygen': {
+      const { device, flow } = action;
+      const table = {
+        nasal: { fio2: (l) => 0.24 + 0.04 * clamp(l, 1, 6), label: 'nasal cannula' },
+        mask: { fio2: (l) => 0.28 + 0.035 * clamp(l, 5, 10), label: 'simple face mask' },
+        rebreather: { fio2: (l) => 0.6 + 0.03 * clamp(l, 10, 15), label: 'non-rebreather mask' },
+        venturi: { fio2: () => 0.4, label: 'Venturi mask 40%' },
+      };
+      const t = table[device];
+      if (!t) return { ok: false, message: 'Unknown oxygen device.' };
+      p.oxygenDevice = device;
+      p.fio2 = clamp(t.fio2(flow), 0.21, 0.95);
+      out.message = `Applied ${t.label} at ${flow} L/min (FiO2 about ${Math.round(p.fio2 * 100)}%).`;
+      logEvent(state, 'trainee', 'intervention', out.message);
+      break;
+    }
+    case 'fluid': {
+      const ml = action.ml ?? 500;
+      // 500 mL in an adult raises relative volume by about 0.06.
+      p.vol = clamp(p.vol + ml / 8000, 0.3, 1.45);
+      out.message = `Infused ${ml} mL crystalloid.`;
+      logEvent(state, 'trainee', 'intervention', out.message);
+      break;
+    }
+    case 'antibiotic': {
+      p.antibioticActive = true;
+      out.message = 'Antibiotic administered.';
+      logEvent(state, 'trainee', 'medication', out.message);
+      break;
+    }
+    case 'position': {
+      if (action.position === 'upright') {
+        p.compliance = clamp(p.compliance + 0.06, 0.4, 1.4);
+        out.message = 'Patient sat upright; work of breathing reduced.';
+      } else if (action.position === 'supine') {
+        p.compliance = clamp(p.compliance - 0.03, 0.4, 1.4);
+        out.message = 'Patient laid supine.';
+      }
+      logEvent(state, 'trainee', 'intervention', out.message);
+      break;
+    }
+    case 'analgesia': {
+      p.painScore = clamp(p.painScore - 4, 0, 10);
+      out.message = 'Analgesia given; pain score reduced.';
+      logEvent(state, 'trainee', 'medication', out.message);
+      break;
+    }
+    default:
+      return { ok: false, message: 'Unsupported intervention.' };
+  }
+  recompute(state);
+  return out;
+}
+
+/** Convenience: run the model forward n seconds in fixed steps (tests, previews). */
+export function advance(state, seconds, dt = 0.25) {
+  let left = seconds;
+  while (left > 1e-9) {
+    const d = Math.min(dt, left);
+    step(state, d);
+    left -= d;
+  }
+  return state;
+}

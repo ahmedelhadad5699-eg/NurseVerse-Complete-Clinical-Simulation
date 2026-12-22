@@ -1,0 +1,322 @@
+/**
+ * Procedures.
+ *
+ * A procedure is a step machine with validation, not a completion button. Each
+ * step checks what the trainee actually did and returns educational feedback.
+ * Errors have consequences: a missed vein, a breach of aseptic technique, an
+ * unverified patient. The engine records every step so evaluation can judge it.
+ */
+
+export const SUPPLY_TRAY = [
+  { id: 'gloves', label: 'Clean gloves' },
+  { id: 'chlorhexidine', label: 'Chlorhexidine 2% skin prep' },
+  { id: 'cannula-20', label: 'IV cannula 20G' },
+  { id: 'tourniquet', label: 'Tourniquet' },
+  { id: 'dressing', label: 'Sterile transparent dressing' },
+  { id: 'flush', label: 'Sodium chloride 0.9% flush' },
+  { id: 'stethoscope', label: 'Stethoscope' },
+  { id: 'thermometer', label: 'Thermometer' },
+];
+
+const ok = (feedback, advance = true, data = {}) => ({ ok: true, feedback, advance, data });
+const bad = (feedback, data = {}) => ({ ok: false, feedback, advance: false, data });
+
+export const PROCEDURES = {
+  auscultation: {
+    id: 'auscultation',
+    label: 'Chest auscultation',
+    intent: 'Listen to heart and lung sounds at anatomically correct sites.',
+    steps: [
+      {
+        id: 'tool',
+        prompt: 'Pick the tool you need from the tray.',
+        kind: 'choose',
+        options: ['stethoscope', 'thermometer', 'glucometer', 'bp-cuff'],
+        accept: (choice) =>
+          choice === 'stethoscope'
+            ? ok('Stethoscope in hand.')
+            : bad('That is not the instrument for auscultation. Choose the stethoscope.'),
+      },
+      {
+        id: 'chestpiece',
+        prompt: 'Choose the chest piece.',
+        kind: 'choose',
+        options: ['diaphragm', 'bell'],
+        accept: (choice) =>
+          choice === 'diaphragm' || choice === 'bell'
+            ? ok(
+                choice === 'diaphragm'
+                  ? 'Diaphragm selected: best for breath sounds and most heart sounds.'
+                  : 'Bell selected: best for low-pitched sounds such as mitral stenosis. Lung sounds will be muffled.'
+              )
+            : bad('Choose either the diaphragm or the bell.'),
+      },
+      {
+        id: 'place',
+        prompt: 'Place the chest piece on the patient. Tap a listening site.',
+        kind: 'site',
+        options: ['chest-r-upper', 'chest-r-mid', 'chest-r-lower', 'chest-l-upper', 'chest-l-mid', 'chest-l-lower', 'heart-aortic', 'heart-pulmonic', 'heart-tricuspid', 'heart-mitral', 'abdomen'],
+        accept: (choice, ctx) => {
+          if (choice === 'abdomen') return bad('That is the abdomen, not a chest listening site. Move the chest piece to the chest.');
+          const listening = ctx.data.sitesHeard || [];
+          if (listening.includes(choice)) return bad('You have already listened at that site. Move to a different one to compare.');
+          const next = { ...ctx.data, sitesHeard: [...listening, choice] };
+          const enough = next.sitesHeard.length >= 2;
+          return {
+            ok: true,
+            feedback: enough
+              ? `Listened at ${next.sitesHeard.length} sites. You have enough to record a finding.`
+              : 'Sound heard. Listen at one more site so you can compare.',
+            advance: enough,
+            data: next,
+          };
+        },
+      },
+      {
+        id: 'record',
+        prompt: 'Record what you heard.',
+        kind: 'choose',
+        options: ['record-finding', 'skip'],
+        accept: (choice) =>
+          choice === 'record-finding'
+            ? ok('Finding recorded in the assessment.', true, { recorded: true })
+            : bad('A finding you do not record cannot be acted on or handed over.'),
+      },
+    ],
+  },
+
+  'iv-cannulation': {
+    id: 'iv-cannulation',
+    label: 'Peripheral IV cannulation',
+    intent: 'Insert a peripheral cannula with correct identification, asepsis and technique.',
+    steps: [
+      {
+        id: 'identify',
+        prompt: 'Identify the patient before you start.',
+        kind: 'choose',
+        options: ['check-id-band', 'ask-name', 'skip'],
+        accept: (choice) =>
+          choice === 'check-id-band'
+            ? ok('Identity confirmed against the ID band and the request.')
+            : choice === 'ask-name'
+              ? ok('Name confirmed verbally. Also check the ID band when one is present.', true, { partial: true })
+              : bad('Patient identification cannot be skipped. Check the ID band.', { skipped: true }),
+      },
+      {
+        id: 'hand-hygiene',
+        prompt: 'Clean your hands.',
+        kind: 'action',
+        accept: () => ok('Hands cleaned before the procedure.'),
+      },
+      {
+        id: 'gather',
+        prompt: 'Gather the supplies you need.',
+        kind: 'multi',
+        options: ['gloves', 'chlorhexidine', 'cannula-20', 'tourniquet', 'dressing', 'flush'],
+        accept: (choice) => {
+          if (choice.length < 6) {
+            const missing = ['gloves', 'chlorhexidine', 'cannula-20', 'tourniquet', 'dressing', 'flush'].filter((x) => !choice.includes(x));
+            return bad(`You are missing: ${missing.join(', ')}.`);
+          }
+          return ok('All supplies ready: gloves, skin prep, 20G cannula, tourniquet, dressing and flush.');
+        },
+      },
+      {
+        id: 'gloves',
+        prompt: 'Put on the gloves.',
+        kind: 'action',
+        accept: (_, ctx) => (ctx.data.gather || []).includes('gloves') ? ok('Gloves on.') : bad('No gloves: this breaks standard precautions.'),
+      },
+      {
+        id: 'tourniquet',
+        prompt: 'Apply the tourniquet above the intended site.',
+        kind: 'choose',
+        options: ['forearm', 'upper-arm', 'wrist'],
+        accept: (choice) =>
+          choice === 'forearm' || choice === 'upper-arm'
+            ? ok('Tourniquet applied; veins distend.')
+            : bad('A wrist tourniquet does not distend the forearm veins well. Move it proximally.'),
+      },
+      {
+        id: 'site',
+        prompt: 'Palpate and choose a vein.',
+        kind: 'choose',
+        options: ['right-forearm-cephalic', 'right-hand-dorsum', 'right-wrist-radial', 'left-anticubital'],
+        accept: (choice) => {
+          if (choice === 'right-wrist-radial') return bad('That is the radial artery: do not cannulate an artery. Choose a vein.');
+          if (choice === 'right-forearm-cephalic') return ok('Cephalic vein in the right forearm: large, straight and suitable for a 20G cannula.');
+          if (choice === 'left-anticubital') return ok('Antecubital vein: acceptable, but restrict movement and watch for infiltration.');
+          return ok('Hand vein: small and fragile. Acceptable if nothing better, but higher risk of failure.', true, { fragile: true });
+        },
+      },
+      {
+        id: 'cleanse',
+        prompt: 'Clean the skin with chlorhexidine and let it dry.',
+        kind: 'action',
+        accept: () => ok('Skin cleaned and allowed to dry.'),
+      },
+      {
+        id: 'insert',
+        prompt: 'Insert the cannula: set the angle, then advance until flashback.',
+        kind: 'insert',
+        options: { angleRange: [10, 35], idealAngle: [15, 30], maxAdvance: 3 },
+        accept: (input, ctx) => {
+          const angle = Number(input.angle);
+          const advance = Number(input.advance);
+          if (!Number.isFinite(angle) || !Number.isFinite(advance)) return bad('Set an insertion angle and advance the needle.');
+          if (advance < 1) return bad('Advance the needle further: no flashback yet.');
+          if (advance > 2.4) return bad('Advanced too far: the vein is likely through-and-through. Withdraw and start again.', { infiltrated: true });
+          if (angle < 15 || angle > 30) return bad('The angle is outside the usual 15-30 degrees for a superficial forearm vein.');
+          if (ctx.data.site === 'right-hand-dorsum' && advance > 1.6) return bad('The small hand vein blew. Choose a larger vein.', { infiltrated: true });
+          return ok('Flashback of dark blood: the cannula is in the vein.', true, { flashback: true });
+        },
+      },
+      {
+        id: 'secure',
+        prompt: 'Release the tourniquet, connect the cap, secure and flush.',
+        kind: 'action',
+        accept: () => ok('Tourniquet released, cannula secured with a sterile dressing and flushed without resistance.'),
+      },
+      {
+        id: 'document',
+        prompt: 'Document the procedure.',
+        kind: 'action',
+        accept: () => ok('Cannulation documented: site, gauge, date, time and your name.', true, { documented: true }),
+      },
+    ],
+  },
+
+  oxygen: {
+    id: 'oxygen',
+    label: 'Oxygen therapy',
+    intent: 'Choose a delivery device and flow that reaches the target saturation.',
+    steps: [
+      {
+        id: 'device',
+        prompt: 'Choose the delivery device.',
+        kind: 'choose',
+        options: ['nasal', 'mask', 'rebreather', 'venturi'],
+        accept: (choice) =>
+          choice
+            ? ok(
+                choice === 'nasal'
+                  ? 'Nasal cannula: comfortable, 1-6 L/min, low to moderate FiO2.'
+                  : choice === 'mask'
+                    ? 'Simple face mask: 5-10 L/min, moderate FiO2.'
+                    : choice === 'rebreather'
+                      ? 'Non-rebreather: 10-15 L/min, high FiO2 for severe hypoxaemia.'
+                      : 'Venturi mask: fixed FiO2, useful when you need control.'
+              )
+            : bad('Choose a device.'),
+      },
+      {
+        id: 'flow',
+        prompt: 'Set the flow rate.',
+        kind: 'range',
+        options: { min: 1, max: 15 },
+        accept: (flow, ctx) => {
+          const f = Number(flow);
+          const device = ctx.data.device;
+          if (!Number.isFinite(f)) return bad('Set a flow rate.');
+          const limits = { nasal: [1, 6], mask: [5, 10], rebreather: [10, 15], venturi: [4, 15] };
+          const [lo, hi] = limits[device] || [1, 15];
+          if (f < lo || f > hi) return bad(`For this device the flow should be ${lo}-${hi} L/min.`);
+          return ok(`Flow set to ${f} L/min.`, true, { flow: f });
+        },
+      },
+      {
+        id: 'apply',
+        prompt: 'Apply the device to the patient and check the saturation response.',
+        kind: 'action',
+        accept: () => ok('Device applied. Watch the saturation over the next few minutes: it will not correct instantly.', true, { applied: true }),
+      },
+    ],
+  },
+
+  nebuliser: {
+    id: 'nebuliser',
+    label: 'Nebulised bronchodilator',
+    intent: 'Deliver a nebulised beta-2 agonist safely.',
+    steps: [
+      {
+        id: 'dose',
+        prompt: 'Select the dose.',
+        kind: 'choose',
+        options: ['salbutamol-2.5mg', 'salbutamol-5mg', 'saline-only'],
+        accept: (choice) =>
+          choice === 'salbutamol-5mg'
+            ? ok('Salbutamol 5 mg nebulised: appropriate for acute severe asthma.')
+            : choice === 'salbutamol-2.5mg'
+              ? ok('Salbutamol 2.5 mg: a smaller dose; reassess sooner.', true, { partial: true })
+              : bad('Saline alone will not treat bronchospasm.'),
+      },
+      {
+        id: 'setup',
+        prompt: 'Assemble the nebuliser chamber and mask, and set the gas flow.',
+        kind: 'range',
+        options: { min: 4, max: 10 },
+        accept: (flow) => {
+          const f = Number(flow);
+          if (!(f >= 6 && f <= 8)) return bad('A driving flow of 6-8 L/min produces a usable mist.');
+          return ok(`Nebuliser running at ${f} L/min: fine mist visible.`, true, { flow: f });
+        },
+      },
+      {
+        id: 'deliver',
+        prompt: 'Apply the mask and let the patient breathe the mist.',
+        kind: 'action',
+        accept: () => ok('Nebuliser delivered with the patient sitting upright.', true, { delivered: true }),
+      },
+    ],
+  },
+};
+
+export function startProcedure(id) {
+  const def = PROCEDURES[id];
+  if (!def) return null;
+  return {
+    id,
+    label: def.label,
+    stepIndex: 0,
+    done: false,
+    data: {},
+    history: [],
+    errors: [],
+  };
+}
+
+export function currentStep(proc) {
+  const def = PROCEDURES[proc.id];
+  if (!def) return null;
+  return def.steps[proc.stepIndex] || null;
+}
+
+/**
+ * Apply one action to a running procedure.
+ * Returns {ok, feedback, proc, finished}.
+ */
+export function applyProcedureAction(proc, choice) {
+  const def = PROCEDURES[proc.id];
+  const step = def.steps[proc.stepIndex];
+  if (!step) return { ok: false, feedback: 'The procedure is already complete.', proc, finished: true };
+
+  const result = step.accept(choice, proc);
+  const history = [...proc.history, { step: step.id, choice, ok: result.ok, feedback: result.feedback, t: Date.now() }];
+  const nextData = { ...proc.data, [step.id]: choice, ...(result.data || {}) };
+  let nextIndex = proc.stepIndex;
+  let done = proc.done;
+  if (result.ok && result.advance) {
+    nextIndex = proc.stepIndex + 1;
+    if (nextIndex >= def.steps.length) {
+      nextIndex = def.steps.length - 1;
+      done = true;
+    }
+  }
+  const errors = result.ok ? proc.errors : [...proc.errors, { step: step.id, feedback: result.feedback }];
+  return {
+    ok: result.ok,
+    feedback: result.feedback,
+    proc: { ...proc, stepIndex: nextIndex, data: nextData, history, errors, done },
+    finished: done,
+  };
+}

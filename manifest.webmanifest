@@ -1,0 +1,13 @@
+{
+  "name": "NurseVerse Complete Clinical Simulation",
+  "short_name": "NV Simulation",
+  "description": "Interactive hospital clinical simulation for nursing education.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#04101F",
+  "theme_color": "#04101F",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
