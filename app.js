@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=18';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=18';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=18';
-import { examine, siteById } from './findings.js?v=18';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=18';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=18';
-import { evaluate } from './evaluate.js?v=18';
-import { ClinicalAudio } from './audio.js?v=18';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=18';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=18';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=18';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=18';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=18';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=18';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=18';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=19';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=19';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=19';
+import { examine, siteById } from './findings.js?v=19';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=19';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=19';
+import { evaluate } from './evaluate.js?v=19';
+import { ClinicalAudio } from './audio.js?v=19';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=19';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=19';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=19';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=19';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=19';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=19';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=19';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -985,7 +985,10 @@ function onProcedureProgress(run, stepDef, choice) {
 
 function onProcedureFinished(run) {
   const kindFor = { 'iv-cannulation': 'iv', oxygen: 'oxygen', suction: 'suction', catheterisation: 'catheter', 'wound-dressing': 'wound' };
-  const kind = app.bedsideProc && kindFor[run.id] === app.bedsideProc ? app.bedsideProc : null;
+  // A procedure records the same thing whether it was started from the bedside
+  // sheet or from the care tab: the effect, the equipment and the timeline entry
+  // belong to the procedure, not to the route the student took to reach it.
+  const kind = kindFor[run.id] || null;
   if (kind) {
     const res = applyBedsideEffect(app.engine, kind, run.data || {});
     if (res) {
@@ -998,6 +1001,7 @@ function onProcedureFinished(run) {
     }
     app.bedsideProc = null;
   }
+  if (app.tab === 'procedures') renderCarePane();
   if (!kind && run.id === 'iv-cannulation' && run.data.flashback) {
     app.ivAccess = true;
     app.record.recordIntervention(app.engine.p.t, 'Peripheral IV cannula sited in the right forearm (20G) and secured.');
