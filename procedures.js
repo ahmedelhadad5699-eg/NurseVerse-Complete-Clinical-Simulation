@@ -211,6 +211,8 @@ export const PROCEDURES = {
         id: 'pass',
         prompt: 'How long will the suction pass last, in seconds?',
         kind: 'range',
+        unit: 'seconds',
+        confirmLabel: 'Confirm duration',
         options: { min: 1, max: 30 },
         accept: (value) => {
           const secs = Number(value);
