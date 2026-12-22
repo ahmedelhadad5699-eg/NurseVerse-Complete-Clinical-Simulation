@@ -407,3 +407,66 @@ body.is-fullscreen .modal-back { overscroll-behavior: contain; }
   body.is-fullscreen .screen { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom)); }
   body.is-fullscreen .tabbar button { padding: 0.5rem 0.2rem; font-size: 0.74rem; }
 }
+
+
+/* ------------------------------------------------------------------- machine */
+/* The photograph is the machine: housing, bezel, glass, ward light. Everything
+   inside the glass is ours and stays live - the trace, the numbers, the alarms. */
+.machine {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 500 / 425;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  border-radius: 10px;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
+  margin-bottom: 0.6rem;
+}
+.machine-screen {
+  position: absolute;
+  left: 8.4%;
+  top: 8.9%;
+  width: 82.6%;
+  height: 74.6%;
+  /* the same near-black the trace is drawn on, so the glass and the trace are
+     one surface rather than a dark panel inside a dark frame */
+  background: #0b1220;
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.9);
+}
+/* A single soft reflection across the glass, over the live content, so the
+   screen reads as glass rather than as a flat panel. */
+.machine-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.04) 62%, rgba(255, 255, 255, 0) 80%);
+  pointer-events: none;
+}
+.scr-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 3px 6px 0;
+  font-size: 0.58rem; letter-spacing: 0.2px;
+}
+.scr-rhythm { color: #7ef0c0; font-weight: 700; }
+.scr-state { color: #ffb4a8; font-weight: 700; }
+.machine-screen .ecg { width: 100%; flex: 1 1 auto; min-height: 0; display: block; }
+.machine-screen .ecg12 { width: 100%; display: block; }
+.scr-nums {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 2px 6px 5px;
+}
+.scr-num { line-height: 1; }
+.scr-label { display: block; font-size: 0.5rem; letter-spacing: 0.6px; color: #6d8a8a; text-transform: uppercase; }
+.scr-num b { display: block; font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+.scr-unit { font-size: 0.46rem; color: #5c7777; }
+.scr-hr b { color: #5ef08a; }
+.scr-spo2 b { color: #63d6ff; }
+.scr-bp b { color: #ffd166; }
+.scr-rr b { color: #e8f6ff; }
