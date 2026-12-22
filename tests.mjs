@@ -568,6 +568,28 @@ test('the neonatal evaluation treats a missed stimulation and a missed caffeine 
   assert.ok(!/airway/i.test(esc.explanation), 'and it is not the airway sentence');
 });
 
+test('the page is built to be filled: no bars, safe areas, no rubber-banding', async () => {
+  const fs = await import('node:fs/promises');
+  const read = (f) => fs.readFile(new URL(`./${f}`, import.meta.url), 'utf8');
+  const html = await read('index.html');
+  assert.match(html, /viewport-fit=cover/, 'the page has to reach into the notch');
+  assert.match(html, /mobile-web-app-capable/, 'and be installable without browser chrome');
+  const css = await read('styles.css');
+  assert.match(css, /body\.is-fullscreen \{[^}]*overflow: hidden/, 'the page itself must not scroll in fullscreen');
+  assert.match(css, /env\(safe-area-inset-top\)/, 'the top has to clear the notch');
+  assert.match(css, /overscroll-behavior: none/, 'dragging must not rubber-band the page');
+  const js = await read('app.js');
+  assert.match(js, /data-act="fullscreen"/, 'there has to be a visible way in and out');
+});
+
+test('fullscreen degrades quietly where the browser has no API', async () => {
+  const { canFullscreen, isFullscreen, enterFullscreen, exitFullscreen } = await import('./fullscreen.js');
+  assert.equal(canFullscreen(), false, 'no API here, so the page must not pretend otherwise');
+  assert.equal(isFullscreen(), false);
+  assert.equal(await enterFullscreen(), false);
+  assert.equal(await exitFullscreen(), false);
+});
+
 test('the escalation sentence belongs to the case, not to the airway', () => {
   for (const sc of SCENARIOS) {
     const s = createState({ ...sc.patient.profile }, 71);
