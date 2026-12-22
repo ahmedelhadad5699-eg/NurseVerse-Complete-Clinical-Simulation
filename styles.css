@@ -61,6 +61,20 @@ p { margin: 0 0 0.6rem; }
 .tb-right { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 auto; }
 .clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--cyan); font-size: 0.95rem; }
 
+
+/* On a phone the controls were eating the header: the name was cut to six
+   characters and the department to four. The controls are still all there, just
+   tighter, so the patient keeps most of the line. */
+@media (max-width: 430px) {
+  .sim-top { padding: 0.45rem 0.5rem; }
+  .sim-top .tb-right { gap: 0.22rem; }
+  .sim-top .tb-right .icon-btn { padding: 0.3rem 0.34rem; font-size: 0.78rem; }
+  .sim-top .clock { font-size: 0.86rem; }
+  .sim-top .tb-left { gap: 0.4rem; }
+  .sim-top .tb-left h1 { font-size: 0.88rem; }
+  .sim-top .tb-left .sub { font-size: 0.7rem; }
+}
+
 /* layout */
 .screen { flex: 1; padding: 0.8rem 0.8rem 5.5rem; display: block; }
 .panel {
