@@ -12,6 +12,125 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export const FORMULARY = [
   {
+    id: 'glucagon',
+    name: 'Glucagon',
+    strength: '1 mg',
+    unit: 'mg',
+    minDose: 1,
+    maxDose: 1,
+    route: 'IM',
+    routes: ['IM'],
+    needsIv: false,
+    indications: ['hypoglycaemia', 'severe-hypoglycaemia'],
+    timing: 'As soon as severe hypoglycaemia is recognised and the patient cannot swallow safely',
+    note: 'Raises the blood glucose by emptying the liver store. It works in about ten minutes and it needs carbohydrate to follow it.',
+    apply(state, dose) {
+      const p = state.p;
+      p.glucose = clamp(p.glucose + 4.5 * dose, 1.2, 25);
+      p.glucoseDrain = Math.max(0, (p.glucoseDrain ?? 0) * 0.2);
+      p.flags.glucagonGiven = true;
+      return {
+        message: `Glucagon ${dose} mg IM given. The glucose comes up over about ten minutes; when she can swallow she needs a proper carbohydrate meal, and the reason she dropped needs finding.`,
+        record: `Glucagon ${dose} mg IM given for severe hypoglycaemia.`,
+      };
+    },
+  },
+  {
+    id: 'oral-glucose',
+    name: 'Oral glucose gel',
+    strength: '20 g',
+    unit: 'g',
+    minDose: 15,
+    maxDose: 20,
+    route: 'PO',
+    routes: ['PO'],
+    needsIv: false,
+    indications: ['hypoglycaemia'],
+    timing: 'Only in a patient who is awake enough to swallow',
+    note: 'Fast, cheap and the first choice in a patient who can swallow. In a drowsy patient it goes into the lungs.',
+    apply(state, dose) {
+      const p = state.p;
+      p.glucose = clamp(p.glucose + 1.6 * (dose / 15), 1.2, 25);
+      p.flags.oralGlucoseGiven = true;
+      return {
+        message: `Oral glucose ${dose} g given. The glucose rises within ten minutes - if she is awake enough to swallow it.`,
+        record: `Oral glucose ${dose} g given.`,
+      };
+    },
+  },
+  {
+    id: 'adrenaline',
+    name: 'Adrenaline (epinephrine)',
+    strength: '1 mg in 1 mL ampoule',
+    unit: 'micrograms',
+    minDose: 300,
+    maxDose: 500,
+    route: 'IM',
+    routes: ['IM'],
+    needsIv: false,
+    indications: ['anaphylaxis', 'anaphylactic-shock', 'stridor'],
+    timing: 'Immediately, into the anterolateral thigh, and repeated after five minutes if there is no improvement',
+    note: 'The only drug that reverses anaphylaxis. It opens the airway, supports the circulation and stops the mast cells emptying.',
+    apply(state, dose) {
+      const p = state.p;
+      const share = dose / 500;
+      p.svrBase = clamp((p.svrBase ?? 1) + 0.55 * share, 0.4, 2.0);
+      p.compliance = clamp(p.compliance + 0.25 * share, 0.35, 1.4);
+      p.shuntBase = clamp((p.shuntBase ?? 0.03) - 0.05 * share, 0.01, 0.6);
+      p.flags.adrenalineGiven = true;
+      return {
+        message: `Adrenaline ${dose} micrograms IM into the thigh. Within a minute the wheeze is quieter and the blood pressure is coming up. The heart will race and the hands will shake, and that is the drug working.`,
+        record: `Adrenaline ${dose} micrograms IM given into the anterolateral thigh for anaphylaxis.`,
+      };
+    },
+  },
+  {
+    id: 'chlorphenamine',
+    name: 'Chlorphenamine',
+    strength: '10 mg',
+    unit: 'mg',
+    minDose: 10,
+    maxDose: 10,
+    route: 'IV',
+    routes: ['IV', 'IM'],
+    needsIv: true,
+    indications: ['anaphylaxis', 'allergy', 'urticaria'],
+    timing: 'After adrenaline, never instead of it',
+    note: 'An antihistamine. It settles the rash and does nothing for the airway or the blood pressure, which is why it is not the first drug.',
+    apply(state, dose) {
+      const p = state.p;
+      p.flags.antihistamineGiven = true;
+      return {
+        message: `Chlorphenamine ${dose} mg given. The rash will settle, and the airway and the blood pressure are exactly as they were - the drug that matters has not been given.`,
+        record: `Chlorphenamine ${dose} mg given.`,
+      };
+    },
+  },
+  {
+    id: 'naloxone',
+    name: 'Naloxone',
+    strength: '400 micrograms',
+    unit: 'micrograms',
+    minDose: 100,
+    maxDose: 400,
+    route: 'IV',
+    routes: ['IV', 'IM'],
+    needsIv: true,
+    indications: ['opioid-respiratory-depression'],
+    timing: 'As soon as opioid-induced respiratory depression is recognised, after the airway is supported',
+    note: 'Reverses the opioid, and with it the analgesia: the pain comes back hard and he may wake abruptly.',
+    apply(state, dose) {
+      const p = state.p;
+      const before = p.opioidDrive ?? 0;
+      p.opioidDrive = clamp(before - 1.1 * (dose / 400), 0, 1);
+      p.consciousness = clamp(p.consciousness + 0.18 * (dose / 400), 0, 1);
+      return {
+        message: `Naloxone ${dose} micrograms IV given. The breathing deepens within a minute and he starts to rouse; the pain will come back with it.`,
+        record: `Naloxone ${dose} micrograms IV given for opioid-induced respiratory depression.`,
+      };
+    },
+  },
+  {
     id: 'ceftriaxone',
     name: 'Ceftriaxone',
     strength: '2 g',
@@ -44,7 +163,7 @@ export const FORMULARY = [
     route: 'IV',
     routes: ['IV'],
     needsIv: true,
-    indications: ['sepsis', 'hypotension', 'tachycardia', 'urosepsis', 'postop'],
+    indications: ['sepsis', 'hypotension', 'tachycardia', 'urosepsis', 'postop', 'haemorrhage', 'hemorrhage', 'bleeding', 'hypovolaemia', 'volume-loss'],
     timing: 'Bolus over 15 minutes, reassess after each',
     note: 'A fluid bolus raises preload and blood pressure; it does not fix the infection.',
     apply(state, dose) {
@@ -130,9 +249,13 @@ export const FORMULARY = [
     note: 'Brings the temperature down over about twenty minutes. It does not treat the cause of the fever.',
     apply(state, dose) {
       const p = state.p;
+      const fevered = p.temp >= 37.8;
       p.temp = clamp(p.temp - 1.0 * (dose / 1), 34.5, 41);
+      if (p.painScore > 2) p.painScore = clamp(p.painScore - 2, 0, 10);
       return {
-        message: `Paracetamol ${dose} g given. The temperature should fall over the next twenty minutes; the infection behind it is unchanged.`,
+        message: fevered
+          ? `Paracetamol ${dose} g given. The temperature should fall over the next twenty minutes; the infection behind it is unchanged.`
+          : `Paracetamol ${dose} g given for pain. It takes the edge off over about half an hour; it does nothing about the cause of the pain.`,
         record: `Paracetamol ${dose} g administered.`,
       };
     },
@@ -148,13 +271,31 @@ export function drugById(id) {
  * `ctx` carries what the trainee has actually done: patient identified, allergies
  * checked, IV access in place, and the problem being treated.
  */
+/**
+ * Is this drug indicated for this problem?
+ *
+ * The case's problem is often narrower than the indication ("dialysis-hypotension"
+ * is a hypotension; a woman bleeding after delivery is a haemorrhage), so the
+ * match is on the problem containing the indication as well as on equality.
+ */
+export function isIndicated(drug, problem) {
+  if (!drug || !Array.isArray(drug.indications)) return false;
+  const problemText = String(problem || '').toLowerCase();
+  return drug.indications.some((ind) => problemText === ind || problemText.includes(ind) || ind.includes(problemText));
+}
+
 export function checkFiveRights(drug, { dose, route, patientIdentified, allergiesChecked, ivAccess, problem }) {
   const problems = [];
   if (!drug) return { ok: false, problems: ['No drug selected.'] };
 
   if (!patientIdentified) problems.push('Right patient: identify the patient against the ID band before giving anything.');
 
-  if (!drug.indications.includes(problem)) {
+  // Indications match the problem, and also match inside it: a case whose problem
+  // is "dialysis-hypotension" is a hypotension, and a woman bleeding after
+  // delivery is a haemorrhage. Matching the whole string only meant a student
+  // was refused the right drug because the case name was narrower than the
+  // indication.
+  if (!isIndicated(drug, problem)) {
     problems.push(`Right drug: ${drug.name} is not indicated for ${problem}. Check what you are treating.`);
   }
 
