@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=14';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=14';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=14';
-import { examine, siteById } from './findings.js?v=14';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=14';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=14';
-import { evaluate } from './evaluate.js?v=14';
-import { ClinicalAudio } from './audio.js?v=14';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=14';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=14';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=14';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=14';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=14';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=14';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=14';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=15';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=15';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=15';
+import { examine, siteById } from './findings.js?v=15';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=15';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=15';
+import { evaluate } from './evaluate.js?v=15';
+import { ClinicalAudio } from './audio.js?v=15';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=15';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=15';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=15';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=15';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=15';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=15';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=15';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1260,8 +1260,9 @@ function buildSbarDraft() {
   const finds = app.record.entries.filter((e) => e.kind === 'assessment').map((e) => e.text);
   const situation = `${s.name}, ${s.age}, ${sc.department === 'er' ? 'in the emergency department' : 'on the ward'}. ${sc.title.split(':')[0]}. Currently HR ${Math.round(p.hr)}, BP ${Math.round(p.sbp)}/${Math.round(p.dbp)}, RR ${Math.round(p.rr)}, SpO2 ${Math.round(p.spo2)}%, temperature ${p.temp.toFixed(1)} C.`;
   const background = `${s.presentation} History: ${s.history.join('; ')}. Allergies: ${s.allergies.join('; ')}. Regular medication: ${s.medications.join('; ')}.`;
-  const assessment = finds.length || acts.length
-    ? `Findings: ${finds.length ? finds.join(' ') : 'no structured findings recorded'}. Actions taken: ${[...acts, ...meds].length ? [...acts, ...meds].join(' ') : 'none recorded'}.`
+  const taken = [...acts, ...meds];
+  const assessment = finds.length || taken.length
+    ? `Findings: ${finds.length ? finds.join(' ') : 'no structured findings recorded'}. Actions taken: ${taken.length ? taken.join(' ') : 'none recorded'}. Observations: HR ${Math.round(p.hr)}, BP ${Math.round(p.sbp)}/${Math.round(p.dbp)}, RR ${Math.round(p.rr)}, SpO2 ${Math.round(p.spo2)}%, temperature ${p.temp.toFixed(1)} C.`
     : 'Nothing recorded yet - no assessment or action to hand over.';
   const recommendation = sc.objectives && sc.objectives.length
     ? `Please review. Still needed: ${sc.objectives.slice(2).join(' ')}`
