@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=43';
+import { defaultVent, ventDerived } from './vent.js?v=46';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -111,6 +111,9 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     fio2: profile.fio2 ?? 0.21,
     hb: profile.hb ?? 15, // g/dL, used by the shunt equation
     oxygenDevice: null,
+    opioidDrive: profile.opioidDrive ?? 0,
+    respDriveExtra: profile.respDriveExtra ?? 0,
+    glucoseDrain: profile.glucoseDrain ?? 0,
     paco2: profile.paco2 ?? 40,
     pao2: profile.pao2 ?? 95,
     // Metabolic / infection
@@ -139,6 +142,11 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     vtScale: profile.vtScale ?? 1,
     vco2Scale: profile.vco2Scale ?? 1,
     apnoea: profile.apnoea ?? false,
+    // Postpartum bleeding, in mL/min, and the running total that the record and
+    // the evaluation both read. Blood loss is a volume, not a sentence.
+    bleedingRate: profile.bleedingRate ?? 0,
+    volumeHrDrive: profile.volumeHrDrive ?? 0,
+    bloodLossMl: profile.bloodLossMl ?? 0,
     // The adult consciousness scale does not describe a neonate: tone and
     // responsiveness are charted, not scored out of one.
     adultNeuro: profile.adultNeuro ?? true,
@@ -223,6 +231,11 @@ export function recompute(state) {
   // Consciousness: driven by cerebral perfusion, oxygenation, glucose, fever.
   let cTarget = p.adultNeuro === false ? 1 : consciousnessTarget(p, h, spo2);
   if (p.sedated) cTarget = Math.min(cTarget, 0.35); // sedation, not the patient's own level of alertness
+  // An opioid holds the patient down whatever the perfusion and the oxygen say:
+  // a man who is breathing badly is also not fully awake, and the sedation does
+  // not lift by itself.
+  const opioidForSedation = clamp(p.opioidDrive ?? 0, 0, 0.9);
+  if (opioidForSedation > 0) cTarget = Math.min(cTarget, 1 - 0.62 * opioidForSedation);
   p.consciousness = p.consciousness + (cTarget - p.consciousness) * 0.06;
 
   // Urine output falls with renal hypoperfusion.
@@ -342,6 +355,16 @@ export function step(state, dt) {
     p.contractility = clamp(p.contractility - 0.0006 * dt, 0.55, 1.2);
   }
 
+  // ---- Postpartum bleeding --------------------------------------------------
+  // Loss is taken off the circulating volume as it happens: 500 mL is about 0.05
+  // of the relative volume this model works in, which is why a woman can look
+  // well while the pads keep filling.
+  if (p.bleedingRate > 0) {
+    const ml = p.bleedingRate * (dt / 60);
+    p.bloodLossMl = (p.bloodLossMl || 0) + ml;
+    p.vol = clamp(p.vol - (ml / 500) * 0.05, 0.4, 1.3);
+  }
+
   // ---- Ultrafiltration -----------------------------------------------------
   // A dialysis session removes volume at the set rate. The machine reports its
   // own numbers happily while the patient's pressure falls, which is the whole
@@ -376,7 +399,12 @@ export function step(state, dt) {
   const feverDrive = clamp((p.temp - 37) * 6, 0, 22);
   const painDrive = p.painScore * 1.5;
   const sepsisHR = p.sepsisDrive * 18;
-  const hrTarget = clamp(p.hrSet + baro + feverDrive + painDrive + sepsisHR, 40, 165);
+  // Hypovolaemia drives the rate before the pressure falls: that compensation is
+  // exactly what makes a bleeding patient look reassuring on the monitor.
+  // Case-level, because how hard a patient compensates is a property of the
+  // patient: a fit woman after delivery is not the same as an elderly septic one.
+  const volumeDrive = clamp((1 - p.vol) * (p.volumeHrDrive || 0), 0, 45);
+  const hrTarget = clamp(p.hrSet + baro + feverDrive + painDrive + sepsisHR + volumeDrive, 40, 165);
   p.hr += (hrTarget - p.hr) * clamp(dt / 12, 0, 1);
 
   // Sepsis: vasodilation and capillary leak.
@@ -392,11 +420,26 @@ export function step(state, dt) {
   const hypoxicDrive = clamp((94 - spo2Now) * 1.1, 0, 22);
   // Increased work of breathing from stiff lungs raises the rate.
   const workDrive = clamp((1 - p.compliance) * 40, 0, 16);
-  const co2Drive = clamp((p.paco2 - 40) * 0.45, 0, 14);
-  const acidDrive = clamp((7.35 - pHFrom({ hco3: p.hco3, paco2: p.paco2 })) * 40, 0, 10);
+  // The opioid blunts the ventilatory response to CO2, so the CO2 climbs without
+  // driving the rate up the way it would in anyone else. The hypoxic drive is
+  // left alone on purpose: it is the last reflex he has, and it only fires once
+  // the saturation is already going.
+  const opioidBlunt = clamp(p.opioidDrive ?? 0, 0, 0.9);
+  const co2Drive = clamp((p.paco2 - 40) * 0.45, 0, 14) * (1 - opioidBlunt);
+  // The acid drive is blunted by the opioid for the same reason the CO2 drive is:
+  // both are the same central chemoreceptor, and it is the thing the drug quietens.
+  const acidDrive = clamp((7.35 - pHFrom({ hco3: p.hco3, paco2: p.paco2 })) * 40, 0, 10) * (1 - opioidBlunt);
   // Exhaustion lowers the achievable respiratory rate (see the asthma script beat).
   const fatigueFactor = p.flags && p.flags.fatigue ? 0.55 : 1;
-  const rrTarget = clamp((13 + hypoxicDrive + co2Drive + acidDrive + workDrive) * fatigueFactor, 6, 38);
+  // A case can add a respiratory drive of its own (default 0): a septic patient
+  // breathes fast without hypoxaemia and before the CO2 has had time to rise,
+  // which this engine otherwise cannot produce.
+  const rrTargetBase = clamp((13 + (p.respDriveExtra ?? 0) + hypoxicDrive + co2Drive + acidDrive + workDrive) * fatigueFactor, 6, 44);
+  // Opioid effect (case-level, default off). The drive is blunted, so the rate
+  // falls while the CO2 climbs, and a saturation held up by oxygen is not
+  // reassurance: the problem is the breathing, not the oxygen.
+  const opioidDrive = clamp(p.opioidDrive ?? 0, 0, 0.9);
+  const rrTarget = Math.max(3, rrTargetBase * (1 - opioidDrive));
   if (p.apnoea) {
     // Apnoea of prematurity: the drive is there, the breath is not. The rate
     // falls to nothing, the saturation follows it down, and a neonate answers
@@ -410,7 +453,7 @@ export function step(state, dt) {
   }
 
   // Tidal volume falls as compliance falls and as rate climbs (shallow breathing).
-  const vtTarget = clamp(480 * p.vtScale * p.compliance * (1 - 0.15 * clamp((p.rr - 20) / 26, 0, 1)), 120 * p.vtScale, 700 * p.vtScale);
+  const vtTarget = clamp(480 * p.vtScale * p.compliance * (1 - 0.15 * clamp((p.rr - 20) / 26, 0, 1)) * (1 - 0.35 * opioidDrive), 120 * p.vtScale, 700 * p.vtScale);
   p.vt += (vtTarget - p.vt) * clamp(dt / 20, 0, 1);
 
   // Alveolar ventilation and CO2 balance.
@@ -446,7 +489,9 @@ export function step(state, dt) {
 
   // ---- Glucose drift under stress -----------------------------------------
   if (p.sepsisDrive > 0.3 || p.infection > 0.5) {
-    p.glucose = clamp(p.glucose + 0.004 * dt, 3, 20);
+    // A case can drain glucose (default 0): too much insulin and no food keeps
+    // taking it down, which is why the reading is not a snapshot but a slope.
+    p.glucose = clamp(p.glucose + (0.004 - (p.glucoseDrain ?? 0)) * dt, 1.2, 20);
   }
 
   recompute(state);
