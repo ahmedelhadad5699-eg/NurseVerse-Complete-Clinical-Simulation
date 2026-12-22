@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=19';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=19';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=19';
-import { examine, siteById } from './findings.js?v=19';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=19';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=19';
-import { evaluate } from './evaluate.js?v=19';
-import { ClinicalAudio } from './audio.js?v=19';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=19';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=19';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=19';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=19';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=19';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=19';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=19';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=20';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=20';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=20';
+import { examine, siteById } from './findings.js?v=20';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=20';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=20';
+import { evaluate } from './evaluate.js?v=20';
+import { ClinicalAudio } from './audio.js?v=20';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=20';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=20';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=20';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=20';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=20';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=20';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=20';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1274,7 +1274,7 @@ function buildSbarDraft() {
   const background = `${s.presentation} History: ${s.history.join('; ')}. Allergies: ${s.allergies.join('; ')}. Regular medication: ${s.medications.join('; ')}.`;
   const taken = [...acts, ...meds];
   const assessment = finds.length || taken.length
-    ? `Findings: ${finds.length ? finds.join(' ') : 'no structured findings recorded'}. Actions taken: ${taken.length ? taken.join(' ') : 'none recorded'}. Observations: HR ${Math.round(p.hr)}, BP ${Math.round(p.sbp)}/${Math.round(p.dbp)}, RR ${Math.round(p.rr)}, SpO2 ${Math.round(p.spo2)}%, temperature ${p.temp.toFixed(1)} C.`
+    ? `Findings: ${finds.length ? finds.join(' ') : 'no structured findings recorded'}. Actions taken: ${taken.length ? taken.join(' ').replace(/\.\./g, '.') : 'none recorded'}. Observations: HR ${Math.round(p.hr)}, BP ${Math.round(p.sbp)}/${Math.round(p.dbp)}, RR ${Math.round(p.rr)}, SpO2 ${Math.round(p.spo2)}%, temperature ${p.temp.toFixed(1)} C.`
     : 'Nothing recorded yet - no assessment or action to hand over.';
   const recommendation = sc.objectives && sc.objectives.length
     ? `Please review. Still needed: ${sc.objectives.slice(2).join(' ')}`
