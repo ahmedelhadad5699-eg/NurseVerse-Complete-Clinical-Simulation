@@ -536,7 +536,11 @@ function renderChartPane() {
     .reverse()
     .map((v) => `<tr><td>${formatSimTime(v.simTime)}</td><td>${v.hr}</td><td>${v.sbp}/${v.dbp}</td><td>${v.rr}</td><td>${v.spo2}</td><td>${v.temp}</td></tr>`)
     .join('');
-  const ecgRows = r.ecgEvents
+  // The archive reads from the generator's own capture list: that is the object
+  // that actually made the strip, so a saved strip can never go missing between
+  // the capture and the list.
+  const strips = (app.ecg && app.ecg.captured && app.ecg.captured.length) ? app.ecg.captured : r.ecgEvents;
+  const ecgRows = strips
     .slice()
     .reverse()
     .map((e) => `<li class="ecg-row"><span class="tl-t">${formatSimTime(e.simTime)}</span> <span>${escapeHtml(e.interpretation || e.label)}</span> <span class="muted">lead ${escapeHtml(e.lead || 'II')}, ${e.hr} bpm</span>${e.samples ? ` <button class="btn btn-sm btn-line" data-act="ecg-view" data-id="${escapeHtml(e.id || '')}">View strip</button>` : ''}</li>`)
@@ -1092,8 +1096,8 @@ function openCapture() {
 }
 
 function openEcgViewer(id) {
-  const row = app.record.ecgEvents.slice().reverse().find((e) => String(e.id) === String(id))
-    || app.record.ecgEvents[app.record.ecgEvents.length - 1];
+  const archive = (app.ecg && app.ecg.captured && app.ecg.captured.length) ? app.ecg.captured : app.record.ecgEvents;
+  const row = archive.slice().reverse().find((e) => String(e.id) === String(id)) || archive[archive.length - 1];
   if (!row || !row.samples) {
     toast($('#toast-host'), 'That strip has no stored trace', 'warn');
     return;
