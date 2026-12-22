@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=36';
+import { defaultVent, ventDerived } from './vent.js?v=37';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -129,6 +129,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     painScore: profile.painScore ?? 2, // 0..10
     // Rhythm control
     afRisk: profile.afRisk ?? false,
+    afDecompensates: profile.afDecompensates ?? false,
     rhythm: profile.rhythm ?? 'sinus',
     rhythmRate: profile.hr ?? 76,
     irregularity: 0,
@@ -317,6 +318,16 @@ export function step(state, dt) {
     // Fever follows the infection, capped, and is blunted late in shock.
     const feverTarget = 36.8 + 2.4 * p.infection * (1 - 0.35 * clamp(p.sepsisDrive, 0, 1));
     p.temp += (feverTarget - p.temp) * 0.01 * dt * 60 / 60;
+  }
+
+  // ---- Untreated fast atrial fibrillation ------------------------------------
+  // A fast AF heart has lost its atrial kick and its filling time, so it works
+  // against a rising demand on a falling stroke volume. Left untreated the
+  // contractility fades and the pressure goes with it; controlling the rate is
+  // what stops that, not time. Reference: Resuscitation Council UK - an unstable
+  // tachyarrhythmia is corrected, not watched.
+  if (p.rhythm === 'af' && p.afDecompensates && !p.rateControlled) {
+    p.contractility = clamp(p.contractility - 0.0006 * dt, 0.55, 1.2);
   }
 
   // ---- Ultrafiltration -----------------------------------------------------
