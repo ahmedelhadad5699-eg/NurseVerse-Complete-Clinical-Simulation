@@ -6,22 +6,22 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=34';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=34';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=34';
-import { examine, siteById } from './findings.js?v=34';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=34';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=34';
-import { evaluate } from './evaluate.js?v=34';
-import { ClinicalAudio } from './audio.js?v=34';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=34';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=34';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=34';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=34';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=34';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=34';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=34';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=34';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=35';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=35';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=35';
+import { examine, siteById } from './findings.js?v=35';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=35';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=35';
+import { evaluate } from './evaluate.js?v=35';
+import { ClinicalAudio } from './audio.js?v=35';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=35';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=35';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=35';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=35';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=35';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=35';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=35';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=35';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -707,6 +707,28 @@ function runScript() {
         logEvent(app.engine, 'system', 'deterioration', 'Respiratory effort is falling and the chest is quieter.');
         app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The chest has become quiet and the patient is tiring. This is a deterioration, not an improvement.' });
         toast($('#toast-host'), 'The patient is tiring. Reassess now.', 'bad');
+      }
+      return;
+    }
+    if (app.scenario.id === 'ccu-fast-af') {
+      const p = app.engine.p;
+      if (beat.rhythm === 'af' && !p.flags.afStarted) {
+        p.flags.afStarted = true;
+        p.rhythm = 'af';
+        p.irregularity = 0.45;
+        p.hr = 152;
+        p.rhythmRate = 152;
+        logEvent(app.engine, 'system', 'rhythm', 'Cardiac rhythm changed: irregular and fast.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The rhythm on the monitor has changed: it is now irregular and fast, and she says she feels odd. Capture it and work out what it is.' });
+        toast($('#toast-host'), 'The rhythm has changed. Look at the monitor.', 'bad');
+        return;
+      }
+      if (beat.at >= 240 && !p.flags.afTreated) {
+        p.vol = Math.max(0.5, p.vol - 0.05);
+        p.svr = Math.max(0.6, p.svr - 0.08);
+        logEvent(app.engine, 'system', 'deterioration', 'Fast atrial fibrillation is not being treated: the pressure is falling.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'She is still fast and now her pressure is falling. An untreated tachyarrhythmia in a patient with ischaemic pain is an emergency.' });
+        toast($('#toast-host'), 'Her pressure is falling: treat the rate now.', 'bad');
       }
       return;
     }
@@ -1415,6 +1437,7 @@ function giveMedication(id) {
     return;
   }
   const res = administer(app.engine, drug, doseEl ? doseEl.value : drug.maxDose);
+  if (/metoprolol/i.test(drug.name)) app.engine.p.flags.afTreated = true;
   app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'medication', text: res.record });
   setReading(`<b>${drug.name}</b><span>${escapeHtml(res.message)}</span>`);
   toast($('#toast-host'), res.record, 'ok');
@@ -1485,6 +1508,7 @@ function doIntervention(kind) {
     const dose = pick.dose;
     applyIntervention(app.engine, { type: 'antibiotic' });
     app.record.recordMedication(app.engine.p.t, { name, dose, route: app.ivAccess ? 'IV' : 'IM' });
+    if (/metoprolol/i.test(name)) app.engine.p.flags.afTreated = true;
     toast($('#toast-host'), `${name} given`, 'ok');
     return;
   }
