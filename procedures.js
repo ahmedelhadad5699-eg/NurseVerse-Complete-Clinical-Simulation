@@ -205,7 +205,7 @@ export const PROCEDURES = {
         id: 'preoxygenate',
         prompt: 'Pre-oxygenate and explain the procedure.',
         kind: 'action',
-        accept: () => ok('Pre-oxygenated. Desaturation during the pass is now less likely.'),
+        accept: () => ok('Pre-oxygenated. Desaturation during the pass is now less likely.', true, { preoxygenated: true }),
       },
       {
         id: 'pass',
@@ -216,8 +216,8 @@ export const PROCEDURES = {
         options: { min: 1, max: 30 },
         accept: (value) => {
           const secs = Number(value);
-          if (secs <= 15) return ok(`A ${secs}-second pass stays within the safe limit.`);
-          return bad(`${secs} seconds is too long: keep each pass to 15 seconds or less.`);
+          if (secs <= 15) return ok(`A ${secs}-second pass stays within the safe limit.`, true, { seconds: secs });
+          return bad(`${secs} seconds is too long: keep each pass to 15 seconds or less.`, false, { seconds: secs });
         },
       },
       {
