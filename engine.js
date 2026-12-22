@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=41';
+import { defaultVent, ventDerived } from './vent.js?v=42';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
