@@ -377,7 +377,9 @@ body.is-fullscreen .topbar {
 body.is-fullscreen .sim-top .sub { display: none; }
 body.is-fullscreen .sim-top .tb-left { min-width: 0; flex: 1 1 auto; overflow: hidden; }
 body.is-fullscreen .sim-top .tb-left h1 { font-size: 0.86rem; max-width: 100%; }
-body.is-fullscreen .sim-top .tb-left > div { min-width: 0; overflow: hidden; }
+/* Fullscreen has no page header: the name is gone, the controls and the clock
+   stay, and nothing is left truncated to four characters. */
+body.is-fullscreen .sim-top .tb-left > div { display: none; }
 body.is-fullscreen .sim-top .tb-right { flex: 0 0 auto; }
 body.is-fullscreen .sim-top .clock { font-size: 0.88rem; }
 body.is-fullscreen .sim-top .icon-btn { padding: 0.35rem 0.45rem; }
