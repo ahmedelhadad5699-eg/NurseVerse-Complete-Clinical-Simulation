@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=12';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=12';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=12';
-import { examine, siteById } from './findings.js?v=12';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=12';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=12';
-import { evaluate } from './evaluate.js?v=12';
-import { ClinicalAudio } from './audio.js?v=12';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=12';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=12';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=12';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=12';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=12';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=12';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=12';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=13';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=13';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=13';
+import { examine, siteById } from './findings.js?v=13';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=13';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=13';
+import { evaluate } from './evaluate.js?v=13';
+import { ClinicalAudio } from './audio.js?v=13';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=13';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=13';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=13';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=13';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=13';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=13';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=13';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1502,13 +1502,13 @@ function openSupplies() {
     <div class="sup-cat">
       <h3>${c.label}</h3>
       <div class="sup-grid">
-        ${c.items.map((i) => `<button class="sup-item${i.implemented ? '' : ' is-planned'}" data-act="take-supply" data-id="${i.id}">
-          <span>${i.label}</span><small>${i.implemented ? 'ready' : 'planned'}</small></button>`).join('')}
+        ${c.items.map((i) => `<button class="sup-item${i.implemented ? '' : ' is-planned'}${app.held[i.id] ? ' is-taken' : ''}" data-act="take-supply" data-id="${i.id}">
+          <span>${i.label}</span><small>${app.held[i.id] ? 'taken' : i.implemented ? 'ready' : 'planned'}</small></button>`).join('')}
       </div>
     </div>`).join('');
   host.innerHTML = `<div class="modal-back"><div class="modal">
     <div class="modal-head"><h2>Supplies and equipment</h2><button class="icon-btn" data-act="close-modal">x</button></div>
-    <p class="muted">In the order you work: hygiene and PPE, monitoring, access, oxygen and airway, medication, elimination. Items marked planned are not built yet and will say so.</p>
+    <p class="muted">In the order you work: hygiene and PPE, monitoring, access, oxygen and airway, medication, elimination. Items marked planned are not built yet and will say so. The sheet stays open while you collect, and anything already taken is marked.</p>
     ${cats}
   </div></div>`;
 }
@@ -1520,12 +1520,13 @@ function takeSupply(id) {
     toast($('#toast-host'), `${item.label}: not built yet`, 'warn');
     return;
   }
-  $('#modal-host').innerHTML = '';
   if (['consumable', 'procedure', 'airway', 'oxygen'].includes(item.kind)) {
     app.held[id] = true;
     toast($('#toast-host'), `${item.label} taken to the bedside`, 'ok');
-    if (app.tab === 'patient') renderPatientPane();
+    openSupplies();
+    return;
   }
+  $('#modal-host').innerHTML = '';
   if (item.kind === 'tool') {
     app.tool = id === 'nibp' ? 'nibp' : id;
     document.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('is-on', x.dataset.tool === app.tool));
