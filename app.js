@@ -176,7 +176,7 @@ function renderSim() {
         <button class="icon-btn" data-act="exit" aria-label="Leave scenario">&#8592;</button>
         <div>
           <h1>${s.patient.name} - ${s.patient.age}${s.patient.sex === 'male' ? 'M' : 'F'}</h1>
-          <p class="sub">${dept.name} - ${s.title}</p>
+          <p class="sub">${window.innerWidth <= 430 ? dept.name : `${dept.name} - ${s.title}`}</p>
         </div>
       </div>
       <div class="tb-right">
