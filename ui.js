@@ -3,7 +3,7 @@
  * Everything it shows is passed in from app.js, which reads the engine.
  */
 
-import { SAMPLE_RATE } from './ecg.js?v=35';
+import { SAMPLE_RATE } from './ecg.js?v=36';
 
 /** Draw the ECG strip on a canvas at standard 25 mm/s, 10 mm/mV scaling. */
 export function drawEcg(canvas, samples, opts = {}) {
