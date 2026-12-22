@@ -143,6 +143,41 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'All four SBAR sections were written and saved.' }
         : { status: 'partial', explanation: `${filled} of the 4 SBAR sections were filled in. A handover needs all four to be safe.` };
     },
+    'vent-check': () => {
+      const entry = record.entries.find((x) => /ventilat/i.test(x.text) && /FiO2|peak pressure/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The ventilator settings were read and recorded: mode, FiO2, PEEP, rate, tidal volume and the peak pressure.' }
+        : { status: 'missed', explanation: 'The ventilator settings were never looked at, so the rising peak pressure that explains the deterioration was not seen.' };
+    },
+    sedation: () => {
+      const entry = record.entries.find((x) => /RASS|sedation/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'Sedation was assessed and recorded, so the patient\'s comfort on the tube is known rather than assumed.' }
+        : { status: 'missed', explanation: 'Sedation was never assessed. A patient who is light on the tube coughs against it and desaturates; one who is too deep cannot be weaned.' };
+    },
+    'art-line': () => {
+      const entry = record.entries.find((x) => /arterial line/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The arterial line was checked: trace, level and mean pressure.' }
+        : { status: 'missed', explanation: 'The arterial line was never checked, so the blood pressure driving the plan was not verified against a trace.' };
+    },
+    suction: () => {
+      const p = procById.suction;
+      if (!p || !p.done) return { status: 'missed', explanation: 'The airway was never suctioned, so the retained secretions stayed where they were and the saturation kept falling.', critical: true };
+      const indicated = p.data.indication && p.data.indication !== 'routine';
+      const preoxygenated = Boolean(p.data.preoxygenated);
+      const seconds = Number(p.data.seconds) || 0;
+      if (!indicated) return { status: 'missed', explanation: 'The airway was suctioned without an indication: nothing was cleared and the airway was damaged.', critical: true };
+      if (!preoxygenated) return { status: 'partial', explanation: 'The secretions were cleared, but the pass was taken without pre-oxygenation, so the patient desaturated for about two minutes afterwards.', critical: true };
+      if (seconds > 15) return { status: 'partial', explanation: `The secretions were cleared, but a ${seconds}-second pass is longer than the fifteen-second limit and cost the patient saturation.` };
+      return { status: 'met', explanation: 'Suctioned for a stated indication, after pre-oxygenation, in a pass of fifteen seconds or less.' };
+    },
+    escalation: () => {
+      const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'Escalation to the team was recorded.' }
+        : { status: 'missed', explanation: 'Nothing was escalated. If the airway does not clear, the team needs to know before the patient tires.' };
+    },
   };
 
   for (const exp of scenario.expected) {
