@@ -6,19 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=6';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=6';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=6';
-import { examine, siteById } from './findings.js?v=6';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=6';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=6';
-import { evaluate } from './evaluate.js?v=6';
-import { ClinicalAudio } from './audio.js?v=6';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=6';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=6';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=6';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=6';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=6';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=7';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=7';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=7';
+import { examine, siteById } from './findings.js?v=7';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=7';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=7';
+import { evaluate } from './evaluate.js?v=7';
+import { ClinicalAudio } from './audio.js?v=7';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=7';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=7';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=7';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=7';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=7';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=7';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=7';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -43,6 +45,8 @@ const app = {
   equipment: { iv: false, oxygen: null, suction: false, catheter: false, wound: false },
   procSheet: false,
   bedsideReading: null,
+  labResult: null,
+  medDraft: null,
   allergiesChecked: false,
   flags: { hypoxiaLogged: false, lowGcsLogged: false },
   scriptDone: [],
@@ -591,6 +595,16 @@ function renderChartPane() {
       ${r.vitals.length ? `<table class="vtable"><thead><tr><th>Time</th><th>HR</th><th>BP</th><th>RR</th><th>SpO2</th><th>Temp</th></tr></thead><tbody>${vitalsRows}</tbody></table>` : '<p class="muted">No vital signs recorded yet.</p>'}
     </section>
     <section class="panel">
+      <h2>Blood results</h2>
+      ${app.labResult ? `
+        <table class="vtable"><thead><tr><th>Test</th><th>Value</th><th>Range</th><th>Flag</th></tr></thead><tbody>
+          ${app.labResult.map((r) => `<tr class="${r.flag !== 'normal' ? 'is-abn' : ''}"><td>${escapeHtml(r.name)}</td><td>${r.value} ${escapeHtml(r.unit)}</td><td>${r.low}-${r.high}</td><td>${r.flag.toUpperCase()}</td></tr>`).join('')}
+        </tbody></table>
+        <ul class="plain">${app.labResult.filter((r) => r.flag !== 'normal').map((r) => `<li><strong>${escapeHtml(r.name)}</strong> - ${escapeHtml(r.meaning)}</li>`).join('') || '<li class="muted">Nothing abnormal on this panel.</li>'}</ul>
+        <button class="btn btn-line btn-sm" data-act="labs">Repeat panel</button>
+      ` : `<p class="muted">No blood results requested yet.</p><button class="btn" data-act="labs">Request blood panel</button>`}
+    </section>
+    <section class="panel">
       <h2>ECG events</h2>
       ${ecgRows ? `<ul class="plain">${ecgRows}</ul>` : '<p class="muted">No ECG strips captured.</p>'}
     </section>
@@ -999,6 +1013,8 @@ function onProcedureFinished(run) {
 document.addEventListener('click', (ev) => {
   const bed = ev.target.closest('[data-bs-proc]');
   if (bed) openBedsideProcedure(bed.dataset.bsProc);
+  const med = ev.target.closest('[data-bs-med]');
+  if (med) openMedication();
 });
 
 document.addEventListener('click', (ev) => {
@@ -1066,6 +1082,12 @@ document.addEventListener('click', (ev) => {
       if (val) val.textContent = def.fmt(v[def.key]);
       updateVent();
     }
+  } else if (act === 'med-pick') {
+    openMedicationCheck(el.dataset.id);
+  } else if (act === 'med-give') {
+    giveMedication(el.dataset.id);
+  } else if (act === 'labs') {
+    requestLabs();
   } else if (act === 'ecg-view') {
     openEcgViewer(el.dataset.id);
   } else if (act === 'capture') {
@@ -1187,6 +1209,92 @@ function openCapture() {
     $('#modal-host').innerHTML = '';
     toast($('#toast-host'), 'ECG event saved to the record', 'ok');
   });
+}
+
+/**
+ * Medication at the bedside. The five rights are checked against what the trainee
+ * has actually done, and a wrong right refuses the dose with the reason.
+ */
+function openMedication() {
+  const sheet = $('#bs-sheet');
+  if (!sheet) return;
+  app.procSheet = true;
+  document.body.classList.add('has-sheet');
+  sheet.innerHTML = `<div class="sheet-back"><div class="modal">
+    <div class="modal-head"><h2>Medication</h2><button class="icon-btn" data-act="close-modal" aria-label="Close">x</button></div>
+    <p class="muted">Choose the drug, then confirm the five rights before you give it.</p>
+    <div class="btn-col">
+      ${FORMULARY.map((d) => `<button class="btn btn-line" data-act="med-pick" data-id="${d.id}">${d.name} ${d.strength} - ${d.route}</button>`).join('')}
+    </div>
+  </div></div>`;
+}
+
+function openMedicationCheck(id) {
+  const drug = drugById(id);
+  const sheet = $('#bs-sheet');
+  if (!drug || !sheet) return;
+  app.medDraft = { id, dose: drug.maxDose, route: drug.route };
+  const problem = app.scenario.id === 'er-asthma' ? 'asthma' : 'pneumonia';
+  sheet.innerHTML = `<div class="sheet-back"><div class="modal">
+    <div class="modal-head"><h2>${drug.name} ${drug.strength}</h2><button class="icon-btn" data-act="close-modal" aria-label="Close">x</button></div>
+    <p class="muted">${drug.note}</p>
+    <label class="lbl">Dose (${drug.unit}, safe range ${drug.minDose}-${drug.maxDose})
+      <input id="med-dose" type="number" step="0.5" value="${drug.maxDose}" class="med-input">
+    </label>
+    <label class="lbl">Route
+      <select id="med-route">${drug.routes.map((r) => `<option value="${r}" ${r === drug.route ? 'selected' : ''}>${r}</option>`).join('')}</select>
+    </label>
+    <div class="btn-col">
+      <button class="btn" data-act="med-give" data-id="${drug.id}">Check the five rights and give</button>
+    </div>
+    <div id="med-feedback" class="proc-feedback"></div>
+    <p class="muted">Treating: ${problem}. IV access: ${app.ivAccess ? 'in place' : 'not established'}. Allergies: ${app.allergiesChecked ? 'checked' : 'not checked'}.</p>
+  </div></div>`;
+}
+
+function giveMedication(id) {
+  const drug = drugById(id);
+  const doseEl = $('#med-dose');
+  const routeEl = $('#med-route');
+  const fb = $('#med-feedback');
+  if (!drug) return;
+  const problem = app.scenario.id === 'er-asthma' ? 'asthma' : 'pneumonia';
+  const check = checkFiveRights(drug, {
+    dose: doseEl ? doseEl.value : drug.maxDose,
+    route: routeEl ? routeEl.value : drug.route,
+    patientIdentified: !!app.allergiesChecked,
+    allergiesChecked: !!app.allergiesChecked,
+    ivAccess: !!app.ivAccess,
+    problem,
+  });
+  if (!check.ok) {
+    if (fb) {
+      fb.className = 'proc-feedback bad';
+      fb.innerHTML = check.problems.map((p) => `<div>${escapeHtml(p)}</div>`).join('');
+    }
+    app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'near-miss', text: `Medication stopped at the five rights check: ${check.problems.join(' ')}` });
+    return;
+  }
+  const res = administer(app.engine, drug, doseEl ? doseEl.value : drug.maxDose);
+  app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'medication', text: res.record });
+  setReading(`<b>${drug.name}</b><span>${escapeHtml(res.message)}</span>`);
+  toast($('#toast-host'), res.record, 'ok');
+  const sheet = $('#bs-sheet');
+  if (sheet) {
+    sheet.innerHTML = `<div class="sheet-back"><div class="modal">
+      <div class="modal-head"><h2>${drug.name} given</h2><button class="icon-btn" data-act="close-modal">x</button></div>
+      <p>${escapeHtml(res.message)}</p>
+      <button class="btn" data-act="close-modal">Close</button>
+    </div></div>`;
+  }
+}
+
+/** Request the blood panel and read it. */
+function requestLabs() {
+  const panel = labPanel(app.engine);
+  app.labResult = panel;
+  app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'investigation', text: panelSummary(panel) });
+  renderChartPane();
 }
 
 function openEcgViewer(id) {
