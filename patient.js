@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=36';
+import { PHOTOS } from './photos.js?v=37';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -894,6 +894,7 @@ export const SCENARIOS = [
         weightKg: 74,
         sex: 'female',
         hr: 88,
+        afDecompensates: true,
         rr: 18,
         temp: 36.8,
         spo2: 96,
