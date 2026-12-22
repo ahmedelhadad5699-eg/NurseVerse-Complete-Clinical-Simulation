@@ -810,7 +810,9 @@ function prettyChoice(id) {
 }
 
 function wireStep(run, stepDef) {
-  const host = $('#modal-host');
+  // The same step machine drives the modal in the care tab and the sheet at the
+  // bedside, so it has to look in whichever host is currently showing.
+  const host = app.procSheet ? $('#bs-sheet') : $('#modal-host');
   const feedback = $('#proc-feedback', host);
 
   const apply = (choice) => {
