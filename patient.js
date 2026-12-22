@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=29';
+import { PHOTOS } from './photos.js?v=30';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -233,6 +233,7 @@ export const SCENARIOS = [
     photo: './bedside-photo.jpg',
     photoCredit: 'Pexels photo 20897580, free to use under the Pexels licence',
     title: 'Breathless and confused: pneumonia with sepsis',
+    wording: { auscultation: 'the crackles that explain the hypoxaemia', perfusion: 'sepsis-induced hypoperfusion' },
     difficulty: 'Core',
     minutes: 15,
     status: 'implemented',
@@ -304,6 +305,7 @@ export const SCENARIOS = [
     id: 'surg-postop',
     department: 'surgical-ward',
     title: 'Day one after surgery: pain and a chest that will not clear',
+    wording: { auscultation: 'the reduced air entry at both bases', perfusion: 'hypoperfusion from the postoperative state' },
     difficulty: 'Core',
     minutes: 12,
     status: 'implemented',
@@ -371,6 +373,7 @@ export const SCENARIOS = [
     id: 'ward-uti',
     department: 'medical-ward',
     title: 'Confused and off her feet: a urinary infection in an older woman',
+    wording: { auscultation: 'the added sounds at the bases', perfusion: 'sepsis-induced hypoperfusion' },
     difficulty: 'Core',
     minutes: 14,
     status: 'implemented',
@@ -442,6 +445,7 @@ export const SCENARIOS = [
     photo: PHOTOS.pneumonia,
     photoCredit: 'Pexels photo 20897580 (shared with the pneumonia case - a dedicated asthma photograph is still to be sourced)',
     title: 'Acute severe asthma in a young adult',
+    wording: { auscultation: 'the wheeze and the reduced air entry' },
     difficulty: 'Core',
     minutes: 12,
     status: 'implemented',
@@ -505,6 +509,7 @@ export const SCENARIOS = [
     photo: './bedside-photo.jpg',
     photoCredit: 'Pexels photo 20897580, free to use under the Pexels licence (placeholder: the ICU case reuses the approved ED photograph until an ICU patient photograph is sourced)',
     title: 'Ventilated and fighting the tube: retained secretions',
+    wording: { auscultation: 'the coarse secretions sitting in the large airways' },
     difficulty: 'Advanced',
     minutes: 15,
     status: 'implemented',
@@ -584,6 +589,7 @@ export const SCENARIOS = [
     photo: PHOTOS.isolation,
     photoCredit: 'Pexels photo 7108145, free to use under the Pexels licence',
     title: 'The organism on your gloves: C. difficile and contact precautions',
+    wording: { auscultation: 'the added sounds at the bases' },
     difficulty: 'Core',
     minutes: 12,
     status: 'implemented',
@@ -653,6 +659,7 @@ export const SCENARIOS = [
     photo: PHOTOS.theatre,
     photoCredit: 'Pexels photo 14513020, free to use under the Pexels licence',
     title: 'One swab short: the count before the close',
+    wording: { auscultation: 'any change in air entry under anaesthesia' },
     difficulty: 'Advanced',
     minutes: 12,
     status: 'implemented',
@@ -724,6 +731,7 @@ export const SCENARIOS = [
     photo: PHOTOS.child,
     photoCredit: 'Pexels photo 6010871, free to use under the Pexels licence',
     title: 'A four-year-old who cannot finish a sentence',
+    wording: { auscultation: 'the wheeze that explains her struggle to breathe' },
     difficulty: 'Core',
     minutes: 12,
     status: 'implemented',
