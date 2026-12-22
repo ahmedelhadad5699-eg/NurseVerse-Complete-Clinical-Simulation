@@ -6,22 +6,22 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=35';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=35';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=35';
-import { examine, siteById } from './findings.js?v=35';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=35';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=35';
-import { evaluate } from './evaluate.js?v=35';
-import { ClinicalAudio } from './audio.js?v=35';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=35';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=35';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=35';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=35';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=35';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=35';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=35';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=35';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=36';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=36';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=36';
+import { examine, siteById } from './findings.js?v=36';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=36';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=36';
+import { evaluate } from './evaluate.js?v=36';
+import { ClinicalAudio } from './audio.js?v=36';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=36';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=36';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=36';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=36';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=36';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=36';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=36';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=36';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -717,6 +717,7 @@ function runScript() {
         p.rhythm = 'af';
         p.irregularity = 0.45;
         p.hr = 152;
+        p.hrSet = 150; // the rate has to hold, not be pulled back by the baroreflex
         p.rhythmRate = 152;
         logEvent(app.engine, 'system', 'rhythm', 'Cardiac rhythm changed: irregular and fast.');
         app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The rhythm on the monitor has changed: it is now irregular and fast, and she says she feels odd. Capture it and work out what it is.' });
