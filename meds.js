@@ -21,7 +21,7 @@ export const FORMULARY = [
     route: 'IV',
     routes: ['IV'],
     needsIv: true,
-    indications: ['sepsis', 'pneumonia'],
+    indications: ['sepsis', 'pneumonia', 'urosepsis'],
     timing: 'Within the first hour of recognising sepsis',
     note: 'Broad-spectrum antibiotic. The single most time-critical drug in sepsis.',
     apply(state, dose) {
@@ -44,7 +44,7 @@ export const FORMULARY = [
     route: 'IV',
     routes: ['IV'],
     needsIv: true,
-    indications: ['sepsis', 'hypotension', 'tachycardia'],
+    indications: ['sepsis', 'hypotension', 'tachycardia', 'urosepsis', 'postop'],
     timing: 'Bolus over 15 minutes, reassess after each',
     note: 'A fluid bolus raises preload and blood pressure; it does not fix the infection.',
     apply(state, dose) {
@@ -92,7 +92,7 @@ export const FORMULARY = [
     route: 'IV',
     routes: ['IV', 'PO'],
     needsIv: false,
-    indications: ['fever', 'pain'],
+    indications: ['fever', 'pain', 'postop'],
     timing: 'No more than 4 g in 24 hours from all sources',
     note: 'Brings the temperature down over about twenty minutes. It does not treat the cause of the fever.',
     apply(state, dose) {
