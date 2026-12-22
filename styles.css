@@ -18,12 +18,15 @@
 html, body {
   margin: 0;
   padding: 0;
+  height: 100%;
   background: var(--navy);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.45;
-  overscroll-behavior-y: contain;
+  /* No rubber-banding: dragging the monitor or rotating the patient must not
+     drag the page with it. */
+  overscroll-behavior: none;
 }
 
 #app { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
@@ -350,3 +353,45 @@ textarea, select {
 
 /* Give the page room so the bedside sheet never sits over the content. */
 body.has-sheet { padding-bottom: 68vh; }
+
+
+/* ------------------------------------------------------------------ fullscreen */
+/* The mode the simulation is meant to be worked in: the scene owns the whole
+   viewport, nothing scrolls at the page level, and every panel that needs more
+   room than the phone has scrolls inside itself. */
+body.is-fullscreen { height: 100dvh; overflow: hidden; }
+body.is-fullscreen #app {
+  height: 100dvh;
+  min-height: 0;
+  padding-bottom: 0;
+  padding-top: env(safe-area-inset-top);
+}
+body.is-fullscreen .topbar {
+  position: static;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+body.is-fullscreen .screen {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: calc(4.8rem + env(safe-area-inset-bottom));
+}
+body.is-fullscreen .tabbar { padding-bottom: env(safe-area-inset-bottom); }
+/* A panel with its own scrolling keeps the page still behind it. */
+body.is-fullscreen .modal-back { overscroll-behavior: contain; }
+.fs-btn { min-width: 2.4rem; }
+/* The way out of fullscreen: always visible, thumb-sized, in the top bar so it
+   never sits on top of the monitor or the care tab. */
+.fs-back {
+  min-width: 3rem; min-height: 2.75rem;
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.3px;
+  border-color: var(--cyan); color: var(--cyan);
+}
+/* Landscape: the patient and the monitor side by side is the natural shape. */
+@media (orientation: landscape) {
+  body.is-fullscreen .screen { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom)); }
+  body.is-fullscreen .tabbar button { padding: 0.5rem 0.2rem; font-size: 0.74rem; }
+}
