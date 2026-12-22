@@ -13,7 +13,7 @@
  *    which is an approximation drawn over this particular photograph.
  */
 
-import { clamp } from './engine.js?v=36';
+import { clamp } from './engine.js?v=37';
 
 export const PHOTO_URL =
   'https://images.pexels.com/photos/20897580/pexels-photo-20897580.jpeg?auto=compress&cs=tinysrgb&w=900';
