@@ -6,19 +6,19 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=4';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=4';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=4';
-import { examine, siteById } from './findings.js?v=4';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=4';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=4';
-import { evaluate } from './evaluate.js?v=4';
-import { ClinicalAudio } from './audio.js?v=4';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=4';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=4';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=4';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=4';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=4';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=5';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=5';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=5';
+import { examine, siteById } from './findings.js?v=5';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=5';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=5';
+import { evaluate } from './evaluate.js?v=5';
+import { ClinicalAudio } from './audio.js?v=5';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=5';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=5';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=5';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=5';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=5';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -255,10 +255,6 @@ function wireBedside() {
   stage.addEventListener('pointerup', (ev) => {
     move(ev);
     applyToolAt(app.placement, app.hitZone);
-  });
-
-  document.querySelectorAll('[data-bs-proc]').forEach((b) => {
-    b.addEventListener('click', () => openBedsideProcedure(b.dataset.bsProc));
   });
 
   document.querySelectorAll('[data-tool]').forEach((b) => {
@@ -767,7 +763,7 @@ function openBedsideProcedure(kind) {
     toast($('#toast-host'), `Take ${missing.join(' or ')} from the supplies menu first`, 'bad');
     return;
   }
-  const procId = kind === 'iv' ? 'iv-cannulation' : kind === 'wound' ? 'wound-dressing' : kind;
+  const procId = { iv: 'iv-cannulation', oxygen: 'oxygen', suction: 'suction', catheter: 'catheterisation', wound: 'wound-dressing' }[kind] || kind;
   app.bedsideProc = kind;
   openProcedure(procId, { sheet: true });
 }
