@@ -6,28 +6,31 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=43';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=43';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=43';
-import { examine, siteById } from './findings.js?v=43';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=43';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=43';
-import { evaluate } from './evaluate.js?v=43';
-import { ClinicalAudio } from './audio.js?v=43';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=43';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=43';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=43';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=43';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=43';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=43';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=43';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=43';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=43';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=46';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=46';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=46';
+import { examine, siteById } from './findings.js?v=46';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=46';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=46';
+import { evaluate } from './evaluate.js?v=46';
+import { ClinicalAudio } from './audio.js?v=46';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=46';
+import { PHOTOS } from './photos.js?v=46';
+import { loadRoom, isRoom } from './rooms.js?v=46';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=46';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=46';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=46';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=46';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=46';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=46';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=46';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=46';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
 
 const app = {
+  photo: '',
   screen: 'select',
   tab: 'patient',
   scenario: null,
@@ -232,7 +235,7 @@ function renderPatientPane() {
   if (!pane) return;
   pane.innerHTML = `
     <section class="panel bedside-panel">
-      ${renderBedside(app.engine, { held: app.held, photo: app.scenario.photo })}
+      ${renderBedside(app.engine, { held: app.held, photo: app.photo })}
       <div class="bs-controls">
         <button class="bs-ctl" data-act="zoom" data-dir="in" aria-label="Zoom in">+</button>
         <button class="bs-ctl" data-act="zoom" data-dir="out" aria-label="Zoom out">&#8722;</button>
@@ -372,6 +375,21 @@ function applyToolAt(placement, zone) {
 
 /* --------------------------------------------------------------- monitor tab */
 
+/** The numbers as a bedside monitor prints them: one line, big, colour-coded. */
+function monitorNumbersHtml(v, m) {
+  const cell = (label, value, unit, cls) => `
+    <div class="scr-num ${cls}">
+      <span class="scr-label">${label}</span>
+      <b>${value}</b>
+      <span class="scr-unit">${unit}</span>
+    </div>`;
+  const hr = m.ecg ? Math.round(v.hr) : '--';
+  const spo2 = m.spo2 ? Math.round(v.spo2) : '--';
+  const bp = m.nibp ? `${Math.round(v.sbp)}/${Math.round(v.dbp)}` : '--/--';
+  const rr = Math.round(v.rr);
+  return `${cell('HR', hr, 'bpm', 'scr-hr')}${cell('SpO2', spo2, '%', 'scr-spo2')}${cell('NIBP', bp, 'mmHg', 'scr-bp')}${cell('RR', rr, '/min', 'scr-rr')}`;
+}
+
 function renderMonitorPane() {
   const pane = $('[data-pane="monitor"]');
   if (!pane) return;
@@ -392,12 +410,17 @@ function renderMonitorPane() {
   }
   pane.innerHTML = `
     <section class="panel monitor-panel">
-      <div class="mon-head">
-        <span class="rhythm" id="rhythm">--</span>
-        <span class="mon-state" id="mon-state"></span>
+      <div class="machine" style="background-image:url('${PHOTOS.monitorPlate}')">
+        <div class="machine-screen">
+          <div class="scr-top">
+            <span class="scr-rhythm" id="rhythm">--</span>
+            <span class="scr-state" id="mon-state"></span>
+          </div>
+          <canvas id="ecg" class="ecg" height="130"></canvas>
+          <canvas id="ecg12" class="ecg12" height="300" style="display:none"></canvas>
+          <div class="scr-nums" id="scr-nums">${monitorNumbersHtml(app.engine.v, m)}</div>
+        </div>
       </div>
-      <canvas id="ecg" class="ecg" height="130"></canvas>
-      <canvas id="ecg12" class="ecg12" height="300" style="display:none"></canvas>
       <div class="lead-row">
         <button class="lead-btn is-on" data-act="lead" data-lead="II">II</button>
         <button class="lead-btn" data-act="lead" data-lead="V1">V1</button>
@@ -409,7 +432,6 @@ function renderMonitorPane() {
         <button class="btn btn-sm ${app.frozen ? 'btn-ghost' : ''}" data-act="freeze">${app.frozen ? 'Resume live' : 'Freeze'}</button>
         <button class="btn btn-sm" data-act="capture">Capture ECG</button>
       </div>
-      <div class="vitals" id="vitals">${vitalsHtml(app.engine.v, m)}</div>
       <div class="btn-row">
         <button class="btn btn-sm" data-act="record-vitals">Record vital signs</button>
         <button class="btn btn-sm btn-line" data-act="attach-more">Attach remaining</button>
@@ -534,8 +556,8 @@ function wireCalipers() {
 function updateMonitor() {
   const v = app.engine.v;
   const m = app.engine.p.monitor;
-  const vit = $('#vitals');
-  if (vit) vit.innerHTML = vitalsHtml(v, m);
+  const vit = $('#scr-nums');
+  if (vit) vit.innerHTML = monitorNumbersHtml(v, m);
   const rhythm = $('#rhythm');
   if (rhythm) rhythm.textContent = app.ecg.rhythmLabel();
   const state = $('#mon-state');
@@ -601,6 +623,13 @@ function renderCarePane() {
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'weight-dose') ? '<button class="btn btn-line" data-act="weight-dose">Check the dose against the weight</button>' : ''}
     ${app.scenario.problem === 'dialysis-hypotension' ? '<button class="btn btn-line" data-act="stop-uf">Stop the ultrafiltration and lay her flat</button>' : ''}
+    ${app.scenario.problem === 'postpartum-haemorrhage' ? '<button class="btn btn-line" data-act="intervention" data-kind="fundal-massage">Rub up a contraction (massage the fundus)</button><button class="btn btn-line" data-act="intervention" data-kind="weigh-pads">Weigh the pads and add it up</button><button class="btn btn-line" data-act="intervention" data-kind="oxytocin">Give oxytocin</button><button class="btn btn-line" data-act="intervention" data-kind="catheterise">Empty the bladder</button>' : ''}
+    ${app.scenario.problem === 'opioid-respiratory-depression' ? '<button class="btn btn-line" data-act="intervention" data-kind="rouse">Call him and rouse him</button><button class="btn btn-line" data-act="intervention" data-kind="jaw-thrust">Open the airway and support it</button><button class="btn btn-line" data-act="intervention" data-kind="hold-opioid">Hold the opioid</button>' : ''}
+    ${app.scenario.problem === 'post-pci-bleeding' ? '<button class="btn btn-line" data-act="intervention" data-kind="groin-check">Look at the groin and the abdomen</button><button class="btn btn-line" data-act="intervention" data-kind="manual-pressure">Press hard on the access site</button><button class="btn btn-line" data-act="intervention" data-kind="sit-up">Sit him up to ease his back</button>' : ''}
+    ${app.scenario.problem === 'anaphylaxis' ? '<button class="btn btn-line" data-act="intervention" data-kind="stop-infusion">Stop the infusion</button><button class="btn btn-line" data-act="intervention" data-kind="lie-flat">Lay her flat with the legs up</button><button class="btn btn-line" data-act="intervention" data-kind="sit-upright">Sit her up to help her breathe</button>' : ''}
+    ${app.scenario.problem === 'postural-hypotension' ? '<button class="btn btn-line" data-act="intervention" data-kind="check-postural-bp">Measure the blood pressure lying and standing</button><button class="btn btn-line" data-act="intervention" data-kind="sit-edge">Sit him on the edge first</button><button class="btn btn-line" data-act="intervention" data-kind="stand-with-belt">Stand him with a belt and two staff</button><button class="btn btn-line" data-act="intervention" data-kind="walk-to-chair">Walk him to the chair</button><button class="btn btn-line" data-act="intervention" data-kind="lie-back">Lay him back down</button>' : ''}
+    ${app.scenario.problem === 'sepsis' && app.scenario.department === 'ltc' ? '<button class="btn btn-line" data-act="intervention" data-kind="full-obs">Take a full set of observations</button><button class="btn btn-line" data-act="intervention" data-kind="look-for-source">Look for the source</button><button class="btn btn-line" data-act="intervention" data-kind="pressure-care">Pressure-area care</button><button class="btn btn-line" data-act="intervention" data-kind="attribute-dementia">Put it down to his dementia</button>' : ''}
+    ${app.scenario.problem === 'hypoglycaemia' ? '<button class="btn btn-line" data-act="intervention" data-kind="check-glucose">Check the blood glucose</button><button class="btn btn-line" data-act="intervention" data-kind="recovery-position">Put her in the recovery position</button><button class="btn btn-line" data-act="intervention" data-kind="leave-her">Leave her to sleep it off</button>' : ''}
     ${app.scenario.problem === 'apnoea' ? '<button class="btn btn-line" data-act="intervention" data-kind="stimulate">Stimulate her (rub her back)</button><button class="btn btn-line" data-act="intervention" data-kind="glucose-check">Check blood glucose</button><button class="btn btn-line" data-act="intervention" data-kind="warm">Keep her warm</button><button class="btn btn-line" data-act="intervention" data-kind="caffeine">Give caffeine citrate</button><button class="btn btn-line" data-act="intervention" data-kind="suction-neonate">Suction the airway</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'parent') ? '<button class="btn btn-line" data-act="explain-parent">Explain to the parent</button>' : ''}`;
 
@@ -717,6 +746,18 @@ function startScenario(id) {
   app.screen = 'sim';
   app.tab = 'patient';
   app.record.add({ simTime: 0, source: 'system', kind: 'event', text: `Patient arrived in ${departmentById(scenario.department).name}: ${scenario.patient.presentation}` });
+  // The room arrives as its own module, so the case pays for one photograph and
+  // not the whole hospital. Until it lands the stage is the plain dark backdrop.
+  app.photo = isRoom(scenario.photo) ? '' : (scenario.photo || '');
+  if (isRoom(scenario.photo)) {
+    loadRoom(scenario.photo.slice(5))
+      .then((url) => {
+        if (app.scenario !== scenario) return;
+        app.photo = url;
+        if (app.screen === 'sim' && app.tab === 'patient') renderPatientPane();
+      })
+      .catch(() => {});
+  }
   render();
   startClock();
 }
@@ -761,6 +802,106 @@ function runScript() {
         logEvent(app.engine, 'system', 'deterioration', 'Respiratory effort is falling and the chest is quieter.');
         app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The chest has become quiet and the patient is tiring. This is a deterioration, not an improvement.' });
         toast($('#toast-host'), 'The patient is tiring. Reassess now.', 'bad');
+      }
+      return;
+    }
+    if (app.scenario.id === 'community-hypo') {
+      if (beat.drowsy && !app.flags.hypoDrowsy) {
+        app.flags.hypoDrowsy = true;
+        app.engine.p.consciousness = Math.min(app.engine.p.consciousness, 0.45);
+        logEvent(app.engine, 'system', 'deterioration', 'She is harder to rouse and the sweating is worse.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'She is harder to rouse than when you arrived and the sweating is worse. She cannot tell you her name.' });
+        toast($('#toast-host'), 'She is getting drowsier. Check her sugar.', 'bad');
+      }
+      return;
+    }
+    if (app.scenario.id === 'ltc-sepsis') {
+      if (beat.noticed && !app.flags.ltcNoticed) {
+        app.flags.ltcNoticed = true;
+        logEvent(app.engine, 'system', 'event', 'He has not eaten or drunk since the fall and is difficult to rouse.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The care assistant says he has not eaten or drunk since the fall and is hard to rouse. He was not like this yesterday.' });
+        toast($('#toast-host'), 'He is not himself today. Measure him.', 'warn');
+      }
+      return;
+    }
+    if (app.scenario.id === 'rehab-postural') {
+      if (beat.ready && !app.flags.rehabReady) {
+        app.flags.rehabReady = true;
+        logEvent(app.engine, 'system', 'event', 'The physiotherapist is ready to stand him.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The physiotherapist is at the bedside with the transfer belt and wants to stand him for the first time.' });
+        toast($('#toast-host'), 'He is about to stand. Is it safe?', 'warn');
+      }
+      return;
+    }
+    if (app.scenario.id === 'opd-anaphylaxis') {
+      const p = app.engine.p;
+      if (beat.reaction && !p.flags.anaphylaxis) {
+        p.flags.anaphylaxis = true;
+        p.svrBase = 0.62;
+        p.compliance = 0.62;
+        p.shuntBase = 0.12;
+        p.consciousness = Math.min(p.consciousness, 0.85);
+        logEvent(app.engine, 'system', 'deterioration', 'Her lips are swelling and her chest is wheezing.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'Her lips are swelling, her voice has changed and her chest is wheezing. The infusion is still running.' });
+        toast($('#toast-host'), 'This is anaphylaxis. Stop the infusion.', 'bad');
+      }
+      if (beat.deepening && !p.flags.anaphylaxisWorse) {
+        p.flags.anaphylaxisWorse = true;
+        if (!p.flags.adrenalineGiven) {
+          p.svrBase = Math.max(0.32, p.svrBase - 0.16);
+          p.compliance = Math.max(0.4, p.compliance - 0.1);
+          p.shuntBase = Math.min(0.3, p.shuntBase + 0.06);
+          p.consciousness = Math.min(p.consciousness, 0.7);
+          logEvent(app.engine, 'system', 'deterioration', 'The wheeze is louder and the pressure is falling.');
+          app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The wheeze is louder, her voice is going and the blood pressure is falling. She has had no adrenaline.' });
+          toast($('#toast-host'), 'She has had no adrenaline. She needs it now.', 'bad');
+        }
+      }
+      return;
+    }
+    if (app.scenario.id === 'cathlab-bleed') {
+      const p = app.engine.p;
+      if (beat.bleeding && !p.flags.accessBleeding) {
+        p.flags.accessBleeding = true;
+        p.bleedingRate = 180;
+        logEvent(app.engine, 'system', 'deterioration', 'The groin dressing is soaked through.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The dressing over the right groin is soaked through and the groin is swelling. He says his back hurts and he feels sick.' });
+        toast($('#toast-host'), 'The groin is swelling. Go to him.', 'bad');
+      }
+      return;
+    }
+    if (app.scenario.id === 'pacu-opioid') {
+      const p = app.engine.p;
+      if (beat.depression && !p.flags.opioidDeepened) {
+        p.flags.opioidDeepened = true;
+        p.opioidDrive = 0.6;
+        p.consciousness = Math.min(p.consciousness, 0.45);
+        p.flags.airwayNoisy = true;
+        logEvent(app.engine, 'system', 'deterioration', 'He has stopped answering and the breathing is shallow.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'He has stopped answering. The breathing is shallow at about eight a minute with a soft snore, and the saturation still reads 94% on the cannula. Look at the breathing, not the saturation.' });
+        toast($('#toast-host'), 'He is not rousing. Look at his breathing.', 'bad');
+      }
+      if (beat.deepening && !p.flags.opioidCrisis) {
+        p.flags.opioidCrisis = true;
+        if (!p.flags.airwaySupported) {
+          p.opioidDrive = Math.min(0.86, (p.opioidDrive || 0) + 0.12);
+          p.shunt = Math.min(0.22, p.shunt + 0.06);
+          p.consciousness = Math.min(p.consciousness, 0.3);
+          logEvent(app.engine, 'system', 'deterioration', 'The saturation is falling now.');
+          app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The saturation has started to fall and he does not respond to his name. This is not sleep after an anaesthetic.' });
+          toast($('#toast-host'), 'The saturation is falling. He needs help now.', 'bad');
+        }
+      }
+      return;
+    }
+    if (app.scenario.id === 'obgyn-pph') {
+      const p = app.engine.p;
+      if (beat.bleeding && !p.flags.pphStarted) {
+        p.flags.pphStarted = true;
+        p.bleedingRate = 350;
+        logEvent(app.engine, 'system', 'deterioration', 'Postpartum bleeding: the pad is soaked through.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The pad under her is soaked through and the bleeding has not stopped. Look at her, not only at the monitor.' });
+        toast($('#toast-host'), 'She is bleeding. Go to her.', 'bad');
       }
       return;
     }
@@ -1551,7 +1692,7 @@ function openEcgViewer(id) {
 }
 
 function doIntervention(kind) {
-  if (['stimulate', 'glucose-check', 'warm', 'caffeine', 'suction-neonate'].includes(kind) && BEDSIDE_EFFECTS[kind]) {
+  if (['stimulate', 'glucose-check', 'warm', 'caffeine', 'suction-neonate', 'fundal-massage', 'weigh-pads', 'oxytocin', 'catheterise', 'rouse', 'jaw-thrust', 'hold-opioid', 'groin-check', 'manual-pressure', 'sit-up', 'stop-infusion', 'lie-flat', 'sit-upright', 'check-postural-bp', 'sit-edge', 'stand-with-belt', 'walk-to-chair', 'lie-back', 'full-obs', 'look-for-source', 'pressure-care', 'attribute-dementia', 'check-glucose', 'recovery-position', 'leave-her'].includes(kind) && BEDSIDE_EFFECTS[kind]) {
     const res = applyBedsideEffect(app.engine, kind, {});
     if (res) {
       app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'intervention', text: res.record });
@@ -1601,7 +1742,7 @@ function doIntervention(kind) {
     return;
   }
   if (kind === 'analgesia') {
-    const analgesic = FORMULARY.find((d) => d.indications && d.indications.includes(problemOf(app.scenario)) && /paracetamol|morphine|ibuprofen|analges/i.test(d.name));
+    const analgesic = FORMULARY.find((d) => isIndicated(d, problemOf(app.scenario)) && /paracetamol|morphine|ibuprofen|analges/i.test(d.name));
     if (analgesic) {
       openMedicationCheck(analgesic.id);
       return;
