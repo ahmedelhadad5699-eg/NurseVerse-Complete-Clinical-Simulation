@@ -205,7 +205,11 @@ export function evaluate({ scenario, state, record, procedures }) {
 
   // Cross-cutting safety checks that are not tied to a single checklist row.
   const safety = [];
-  if (hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
+  const ventilated = Boolean(state.p && state.p.vent && state.p.vent.on);
+  // On a ventilator the airway and the inspired oxygen are managed by the
+  // machine, so "no oxygen was applied" is not a finding: what matters is
+  // whether the airway was cleared.
+  if (!ventilated && hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
     safety.push({
       id: 'hypoxia-delay',
       label: 'Hypoxaemia left untreated',
