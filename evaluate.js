@@ -289,7 +289,7 @@ export function evaluate({ scenario, state, record, procedures }) {
       const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'Escalation to the team was recorded.' }
-        : { status: 'missed', explanation: 'Nothing was escalated. If the airway does not clear, the team needs to know before the patient tires.' };
+        : { status: 'missed', explanation: `Nothing was escalated. ${finding('escalation', 'The team needs to know before the patient deteriorates further.')}` };
     },
   };
 
