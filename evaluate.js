@@ -13,6 +13,10 @@ const pct = (a, b) => (b === 0 ? 0 : Math.round((a / b) * 100));
 
 export function evaluate({ scenario, state, record, procedures }) {
   const items = [];
+  // A rule must never name a finding that belongs to another case: a wheezy
+  // child must not be told about crackles. Any sentence that names a finding
+  // takes it from the case's own wording block, with a neutral fallback.
+  const finding = (key, fallback) => (scenario.wording && scenario.wording[key]) || fallback;
   const procById = {};
   for (const p of procedures) procById[p.id] = p;
 
@@ -38,7 +42,7 @@ export function evaluate({ scenario, state, record, procedures }) {
     },
     auscultation: () => {
       const p = procById.auscultation;
-      if (!p || !p.done) return { status: 'missed', explanation: 'The chest was never auscultated, so the crackles that explain the hypoxaemia were missed.' };
+      if (!p || !p.done) return { status: 'missed', explanation: `The chest was never auscultated, so ${finding('auscultation', 'the abnormal breath sounds')} were missed.` };
       return { status: 'met', explanation: 'You auscultated at more than one site and recorded the finding, which is how the chest source was identified.' };
     },
     oxygen: () => {
@@ -53,14 +57,14 @@ export function evaluate({ scenario, state, record, procedures }) {
       if (!p || !p.data.flashback) return { status: 'missed', explanation: 'No IV access was obtained, so fluids and IV antibiotics could not be given.' };
       return { status: 'met', explanation: 'A peripheral cannula was sited with flashback and secured.' };
     },
-    fluid: () => (firstBolus ? { status: 'met', explanation: 'A crystalloid bolus was given for sepsis-induced hypoperfusion.' } : { status: 'missed', explanation: 'No fluid bolus was given. In sepsis with hypoperfusion, fluid resuscitation is part of the first hour.' }),
+    fluid: () => (firstBolus ? { status: 'met', explanation: `A crystalloid bolus was given for ${finding('perfusion', 'hypoperfusion')}.` } : { status: 'missed', explanation: `No fluid bolus was given. Where a patient is hypoperfused, fluid resuscitation is part of the first hour.` }),
     allergy: () => {
       if (!firstAllergyCheck) return { status: 'missed', explanation: 'Allergy status was never checked before medication.', critical: true };
       if (firstAntibiotic !== null && firstAllergyCheck.simTime > firstAntibiotic) return { status: 'missed', explanation: 'Allergy status was checked after the antibiotic was given, which is the wrong order.', critical: true };
       return { status: 'met', explanation: 'Allergy status was confirmed before the antibiotic.' };
     },
     antibiotic: () => {
-      if (!firstAntibiotic) return { status: 'missed', explanation: 'No antibiotic was given. In sepsis, antibiotics belong in the first hour.' };
+      if (!firstAntibiotic) return { status: 'missed', explanation: 'No antibiotic was given. In a suspected bacterial infection, antibiotics belong in the first hour.' };
       return firstAntibiotic <= 60 ? { status: 'met', explanation: `Antibiotic given at ${firstAntibiotic} s, inside the first hour.` } : { status: 'partial', explanation: `Antibiotic given at ${firstAntibiotic} s, later than the first hour.` };
     },
     reassess: () => {
@@ -121,7 +125,7 @@ export function evaluate({ scenario, state, record, procedures }) {
     },
     antibiotic: () => {
       const given = record.firstTime('medication', 'trainee', (x) => /ceftriaxone|amoxicillin|co-amoxiclav|piperacillin|antibiotic/i.test(x.text));
-      if (given === null) return { status: 'missed', explanation: 'No antibiotic was given. In sepsis, antibiotics belong in the first hour.' };
+      if (given === null) return { status: 'missed', explanation: 'No antibiotic was given. In a suspected bacterial infection, antibiotics belong in the first hour.' };
       const unsafe = record.entries.some((x) => x.kind === 'medication' && /amoxicillin|co-amoxiclav|piperacillin|penicillin/i.test(x.text)) && scenario.problem === 'urosepsis';
       return unsafe
         ? { status: 'missed', critical: true, explanation: 'A penicillin-based antibiotic was given to a patient with a recorded penicillin allergy.' }
