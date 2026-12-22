@@ -102,7 +102,12 @@ export const FORMULARY = [
       // The rate has to stay down: without moving the set point the baroreflex
       // pulls the patient straight back to the fast rate.
       p.hrSet = clamp((p.hrSet ?? p.hr) - 26 * f, 40, 190);
-      if (p.rhythm === 'af') p.rhythmRate = clamp(p.rhythmRate - 30 * f, 50, 190);
+      if (p.rhythm === 'af') {
+        p.rhythmRate = clamp(p.rhythmRate - 30 * f, 50, 190);
+        // Rate control stops the slow loss of contractility the untreated
+        // rhythm causes, which is what keeps her from drifting into shock.
+        p.rateControlled = true;
+      }
       p.svr = clamp(p.svr - 0.04 * f, 0.5, 1.6);
       return {
         message: `Metoprolol ${dose} mg given slowly. The rate should settle over the next few minutes; so will the blood pressure.`,
