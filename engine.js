@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=30';
+import { defaultVent, ventDerived } from './vent.js?v=32';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -102,6 +102,8 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // Retained airway secretions (0..1). Only the ICU case starts with any; a
     // case that does not set it never sees this code change anything.
     secretions: profile.secretions ?? 0,
+    ufRate: profile.ufRate ?? 0, // mL/hour of ultrafiltration, dialysis only
+    ufRemoved: 0,
     // Transient desaturation from a suction pass taken without pre-oxygenation.
     hypoxiaPenalty: 0,
     shunt: profile.shunt ?? 0.03,
@@ -310,6 +312,18 @@ export function step(state, dt) {
     // Fever follows the infection, capped, and is blunted late in shock.
     const feverTarget = 36.8 + 2.4 * p.infection * (1 - 0.35 * clamp(p.sepsisDrive, 0, 1));
     p.temp += (feverTarget - p.temp) * 0.01 * dt * 60 / 60;
+  }
+
+  // ---- Ultrafiltration -----------------------------------------------------
+  // A dialysis session removes volume at the set rate. The machine reports its
+  // own numbers happily while the patient's pressure falls, which is the whole
+  // point of the dialysis case: p.ufRate is mL/hour.
+  if (p.ufRate > 0) {
+    // 0.1 of relative volume per litre removed, which is the scale the
+    // haemodynamic model uses: two litres off is about 0.2.
+    const litresPerSecond = p.ufRate / 3600000;
+    p.vol = clamp(p.vol - litresPerSecond * dt * 0.1, 0.4, 1.3);
+    p.ufRemoved = (p.ufRemoved || 0) + (p.ufRate / 3600) * dt;
   }
 
   // ---- Airway secretions ---------------------------------------------------
