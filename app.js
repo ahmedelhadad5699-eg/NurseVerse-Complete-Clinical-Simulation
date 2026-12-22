@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=11';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=11';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=11';
-import { examine, siteById } from './findings.js?v=11';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=11';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=11';
-import { evaluate } from './evaluate.js?v=11';
-import { ClinicalAudio } from './audio.js?v=11';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=11';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=11';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=11';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=11';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=11';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=11';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=11';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=12';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=12';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=12';
+import { examine, siteById } from './findings.js?v=12';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=12';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=12';
+import { evaluate } from './evaluate.js?v=12';
+import { ClinicalAudio } from './audio.js?v=12';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=12';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=12';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=12';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=12';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=12';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=12';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=12';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -530,6 +530,7 @@ function renderCarePane() {
     <button class="btn btn-line" data-act="intervention" data-kind="fluid">Fluid bolus 500 mL</button>
     <button class="btn btn-line" data-act="intervention" data-kind="antibiotic">Give antibiotic</button>
     <button class="btn btn-line" data-act="intervention" data-kind="position">Sit the patient upright</button>
+    <button class="btn btn-line" data-act="assess-pain">Assess pain score</button>
     <button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>`;
 
   pane.innerHTML = `
@@ -644,7 +645,7 @@ function startScenario(id) {
   app.speed = 1;
   app.screen = 'sim';
   app.tab = 'patient';
-  app.record.add({ simTime: 0, source: 'system', kind: 'event', text: `Patient arrived in the Emergency Department: ${scenario.patient.presentation}` });
+  app.record.add({ simTime: 0, source: 'system', kind: 'event', text: `Patient arrived in ${departmentById(scenario.department).name}: ${scenario.patient.presentation}` });
   render();
   startClock();
 }
@@ -1239,6 +1240,11 @@ function openMedication() {
 }
 
 
+
+function problemOf(scenario) {
+  return (scenario && scenario.problem) || 'pneumonia';
+}
+
 function buildSbarDraft() {
   const sc = app.scenario;
   const p = app.engine.v;
@@ -1385,6 +1391,11 @@ function doIntervention(kind) {
     return;
   }
   if (kind === 'analgesia') {
+    const analgesic = FORMULARY.find((d) => d.indications && d.indications.includes(problemOf(app.scenario)) && /paracetamol|morphine|ibuprofen|analges/i.test(d.name));
+    if (analgesic) {
+      openMedicationCheck(analgesic.id);
+      return;
+    }
     const res = applyIntervention(app.engine, { type: 'analgesia' });
     app.record.recordIntervention(app.engine.p.t, res.message);
     toast($('#toast-host'), 'Analgesia given', 'ok');
