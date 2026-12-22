@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=35';
+import { PHOTOS } from './photos.js?v=36';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -258,6 +258,8 @@ export const SCENARIOS = [
         shunt: 0.22,
         infection: 0.55,
         sepsisDrive: 0.42,
+        sepsisRamp: 0.15,
+        afRisk: true,
         lactate: 2.1,
         consciousness: 0.82,
         painScore: 3,
