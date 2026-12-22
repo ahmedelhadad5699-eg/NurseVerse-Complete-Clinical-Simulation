@@ -20,11 +20,14 @@ export function evaluate({ scenario, state, record, procedures }) {
   const procById = {};
   for (const p of procedures) procById[p.id] = p;
 
-  const firstOxygen = record.firstTime('intervention', 'trainee', (e) => /oxygen|Applied (nasal|simple|non-rebreather|Venturi)/i.test(e.text));
-  const firstAntibiotic = record.firstTime('medication', 'trainee', (e) => /antibiotic|ceftriaxone|amoxicillin|piperacillin/i.test(e.text));
+  const firstOxygen = record.firstTime('intervention', 'trainee', (e) => /oxygen|\bO2\b|\bO₂\b|Applied (nasal|simple|non-rebreather|Venturi)|\d+\s?L(\/min)?\b|litres|nasal (cannula|prongs)|face mask|non-rebreather|venturi/i.test(e.text));
+  const firstAntibiotic = record.firstTime('medication', 'trainee', (e) => /antibiotic|antimicrobial|\babx\b|ceftriaxone|amoxicillin|co-amoxiclav|augmentin|piperacillin|tazocin|meropenem|gentamicin|vancomycin|flucloxacillin|benzylpenicillin|teicoplanin/i.test(e.text));
   const firstAllergyCheck = record.entries.find((e) => /allerg/i.test(e.text) && e.kind !== 'medication');
   const hypoxiaEntry = record.entries.find((e) => e.source === 'system' && /below 92/i.test(e.text));
-  const firstBolus = record.firstTime('intervention', 'trainee', (e) => /Infused .*mL/i.test(e.text));
+  // Any way a nurse records a bolus counts: the drug record says "500 mL
+  // crystalloid given", a hand-written entry says "infused" or "bolus".
+  const firstBolus = record.firstTime('intervention', 'trainee', (e) => /Infused .*mL/i.test(e.text))
+    ?? record.firstTime('medication', 'trainee', (e) => /\b\d{3,4}\s?mL\b/i.test(e.text) && /crystalloid|sodium chloride|normal saline|hartmann|gelofusine|bolus|given|infused/i.test(e.text));
 
   const rules = {
     monitor: () => {
@@ -91,7 +94,7 @@ export function evaluate({ scenario, state, record, procedures }) {
 
     // --- Case-agnostic rules used by the surgical and medical ward cases ---
     pain: () => {
-      const n = record.entries.filter((x) => /pain/i.test(x.text)).length;
+      const n = record.entries.filter((x) => /pain|analgesi|morphine|paracetamol|opioid/i.test(x.text)).length;
       return n
         ? { status: 'met', explanation: `Pain was assessed and recorded ${n === 1 ? 'once' : `${n} times`}.` }
         : { status: 'missed', explanation: 'Pain was never assessed, so the reason for the shallow breathing was not identified.' };
@@ -109,7 +112,7 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: 'missed', explanation: 'The wound was never inspected, so infection or dehiscence would have been missed.' };
     },
     breathing: () => {
-      const upright = record.entries.some((x) => /upright|sat .*up|positioned/i.test(x.text));
+      const upright = record.entries.some((x) => /upright|sat(ting)? (.*up|forward)|tripod|fowler|head (of (the )?bed )?up|propped|positioned|reposition/i.test(x.text));
       const oxy = firstOxygen !== null;
       return upright && oxy
         ? { status: 'met', explanation: 'The patient was sat upright and oxygen was applied, which supports lung expansion and corrects the hypoxaemia.' }
@@ -118,7 +121,7 @@ export function evaluate({ scenario, state, record, procedures }) {
           : { status: 'missed', explanation: 'Nothing was done to improve her breathing, so the atelectasis would progress.' };
     },
     falls: () => {
-      const noted = record.entries.some((x) => /fall|confus|orientat|deliri/i.test(x.text));
+      const noted = record.entries.some((x) => /fall|confus|orientat|deliri|drowsy|agitat|\b4AT\b|\bAMT\b|cogniti|not (himself|herself)/i.test(x.text));
       return noted
         ? { status: 'met', explanation: 'Falls and confusion risk were recognised and recorded, so the safety measures can be put in place.' }
         : { status: 'missed', explanation: 'The confusion and falls risk were not addressed. A confused older patient left unsupported is a falls and injury risk.' };
@@ -148,19 +151,19 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: 'partial', explanation: `${filled} of the 4 SBAR sections were filled in. A handover needs all four to be safe.` };
     },
     'vent-check': () => {
-      const entry = record.entries.find((x) => /ventilat/i.test(x.text) && /FiO2|peak pressure/i.test(x.text));
+      const entry = record.entries.find((x) => /ventilat/i.test(x.text) && /FiO2|peak pressure|PEEP|tidal volume|\bTV\b|\bVT\b|respiratory rate|\bRR\b|minute volume|settings/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'The ventilator settings were read and recorded: mode, FiO2, PEEP, rate, tidal volume and the peak pressure.' }
         : { status: 'missed', explanation: 'The ventilator settings were never looked at, so the rising peak pressure that explains the deterioration was not seen.' };
     },
     sedation: () => {
-      const entry = record.entries.find((x) => /RASS|sedation/i.test(x.text));
+      const entry = record.entries.find((x) => /RASS|sedation|sedated|ramsay|sedation score/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'Sedation was assessed and recorded, so the patient\'s comfort on the tube is known rather than assumed.' }
         : { status: 'missed', explanation: 'Sedation was never assessed. A patient who is light on the tube coughs against it and desaturates; one who is too deep cannot be weaned.' };
     },
     'art-line': () => {
-      const entry = record.entries.find((x) => /arterial line/i.test(x.text));
+      const entry = record.entries.find((x) => /arterial line|art line|radial line|\bABG\b|arterial (cannula|catheter)/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'The arterial line was checked: trace, level and mean pressure.' }
         : { status: 'missed', explanation: 'The arterial line was never checked, so the blood pressure driving the plan was not verified against a trace.' };
@@ -197,8 +200,8 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: wrong.length > 1 ? 'missed' : 'partial', explanation: `Doffing went wrong: ${wrong.join('; ')}.`, critical: true };
     },
     'hand-hygiene': () => {
-      const soap = record.entries.find((x) => /soap and water/i.test(x.text));
-      const gel = record.entries.find((x) => /alcohol gel/i.test(x.text));
+      const soap = record.entries.find((x) => /soap and water|hand hygiene|washed (my )?hands|alcohol rub|hand ?gel|foam/i.test(x.text));
+      const gel = record.entries.find((x) => /alcohol gel|hand hygiene|alcohol rub|hand ?gel|foam/i.test(x.text));
       if (soap) return { status: 'met', explanation: 'Hands washed with soap and water, which is what removes C. difficile spores. Alcohol does not kill them.' };
       if (gel) return { status: 'missed', explanation: 'Alcohol gel was used. It does not kill C. difficile spores; the hands have to be washed with soap and water.', critical: true };
       return { status: 'missed', explanation: 'No hand hygiene was recorded at all.', critical: true };
@@ -236,13 +239,13 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: 'partial', explanation: 'The sign-out was incomplete: it needs the counts, the specimen and the concerns for recovery.' };
     },
     'weight-dose': () => {
-      const entry = record.entries.find((x) => /weight/i.test(x.text) && /kg/i.test(x.text));
+      const entry = record.entries.find((x) => /weight|weigh/i.test(x.text) && /kg|kilo/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'The doses were checked against the child\'s weight before anything was given.' }
         : { status: 'missed', explanation: 'The dose was never checked against the weight. In a 16 kg child the adult dose is an overdose.', critical: true };
     },
     parent: () => {
-      const entry = record.entries.find((x) => /mother|parent|explained to/i.test(x.text));
+      const entry = record.entries.find((x) => /mother|father|parent|family|wife|husband|next of kin|relative|explained to|spoken to/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'The mother was told what was happening, which is part of treating a frightened child.' }
         : { status: 'missed', explanation: 'Nobody explained anything to the mother.' };
@@ -262,7 +265,7 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: 'missed', explanation: 'The plan was to watch the machine. It will report a perfect session while she goes into shock.', critical: true };
     },
     'dialysis-rescue': () => {
-      const stopped = record.entries.find((x) => /ultrafiltration stopped/i.test(x.text));
+      const stopped = record.entries.find((x) => /ultrafiltration (stopped|off|held)|stopped the ultrafiltration|\bUF\b (off|stopped|held)|fluid removal (stopped|off)/i.test(x.text));
       if (!stopped) return { status: 'missed', explanation: 'The ultrafiltration was never stopped. A pressure that falls during a session is stopped by stopping the fluid, not by watching it.', critical: true };
       return { status: 'met', explanation: 'The ultrafiltration was stopped and she was laid flat before the pressure became a collapse.' };
     },
@@ -275,7 +278,7 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: 'partial', explanation: 'A strip was captured but never interpreted, so the record does not say what the rhythm was.', critical: true };
     },
     'rhythm-note': () => {
-      const entry = record.entries.find((x) => /atrial fibrillation|irregular/i.test(x.text) && x.kind !== 'ecg');
+      const entry = record.entries.find((x) => /atrial fibrillation|\bAF\b|irregular/i.test(x.text) && x.kind !== 'ecg');
       return entry
         ? { status: 'met', explanation: 'The rhythm was named in the record, so the next person knows what happened rather than finding an irregular trace.' }
         : { status: 'missed', explanation: 'Nothing in the record says what the rhythm was. An unlabelled strip is a picture, not a finding.' };
@@ -286,18 +289,18 @@ export function evaluate({ scenario, state, record, procedures }) {
       return { status: 'met', explanation: 'Metoprolol was given for rate control, and the record carries the dose and the route.' };
     },
     'apnoea-stimulation': () => {
-      const entry = record.entries.find((x) => /stimulat/i.test(x.text));
+      const entry = record.entries.find((x) => /stimulat|rubbed|tactile|flick(ed)?|rubbing/i.test(x.text));
       if (!entry) return { status: 'missed', explanation: 'She was never stimulated. A baby who has stopped breathing is brought out of it by rubbing the back or the soles, not by waiting for the monitor to sort itself out.', critical: true };
       if (/suction/i.test(entry.text) && !/stimulat/i.test(entry.text)) return { status: 'missed', explanation: 'The airway was suctioned instead of stimulating her. Suctioning does not restart breathing and it drops the rate.', critical: true };
       return { status: 'met', explanation: 'She was stimulated when the breathing stopped, and the record says what happened next.' };
     },
     glucose: () => {
-      const entry = record.entries.find((x) => /glucose|heel[- ]prick/i.test(x.text));
+      const entry = record.entries.find((x) => /glucose|heel[- ]prick|\bBM\b|blood sugar|glucometer|dextrose stick/i.test(x.text));
       if (!entry) return { status: 'missed', explanation: 'The glucose was never checked. A low glucose is one of the commonest reasons a premature baby stops breathing, and it is corrected in minutes.' };
       return { status: 'met', explanation: 'The blood glucose was checked and recorded, which is the reversible cause to look for first.' };
     },
     warmth: () => {
-      const entry = record.entries.find((x) => /warm|temperature|hat/i.test(x.text) && x.kind !== 'vitals');
+      const entry = record.entries.find((x) => /warm|temperature|\bhat\b|incubator|radiant warmer|blanket|skin[- ]to[- ]skin|kangaroo/i.test(x.text) && x.kind !== 'vitals');
       return entry
         ? { status: 'met', explanation: 'She was kept warm, which is the other reversible trigger for apnoea in a preterm baby.' }
         : { status: 'missed', explanation: 'Nothing was done about her temperature. A cold baby stops breathing more, and she was cool to touch.' };
@@ -308,8 +311,152 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'Caffeine citrate was started, which is what prevents the next pause rather than treating this one.' }
         : { status: 'missed', explanation: 'Caffeine citrate was never started, so nothing was done to prevent the next apnoea.' };
     },
+    'quantify-loss': () => {
+      const entry = record.entries.find((x) => /\b\d{3,4}\s?(mL|ml|mls|MLs)\b/i.test(x.text) && /pad|loss|weigh|\bEBL\b|swab|drape/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The loss was measured and written as a number, which is what makes it treatable.' }
+        : { status: 'missed', explanation: 'The loss was never measured. "Heavy lochia" is not a number and nobody can act on it; weighing the pads takes a minute.' };
+    },
+    'fundal-massage': () => {
+      const entry = record.entries.find((x) => /fundus|fundal|uterus|uterine|massag|rub(bed)? up/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The fundus was never rubbed up. A soft uterus is the commonest source of bleeding after delivery, and it is stopped by a hand, not by waiting.', critical: true };
+      return { status: 'met', explanation: 'The fundus was massaged and the record says the uterus contracted.' };
+    },
+    oxytocin: () => {
+      const entry = record.entries.find((x) => x.kind === 'medication' && /oxytocin|syntocinon|uterotonic/i.test(x.text)) || record.entries.find((x) => /oxytocin|syntocinon|uterotonic|ergometrine|carboprost|misoprostol/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'No uterotonic was given. Massage alone is not the treatment for a postpartum haemorrhage; oxytocin is.', critical: true };
+      return { status: 'met', explanation: 'Oxytocin was given, and the record carries the dose and the route.' };
+    },
+    'assess-ventilation': () => {
+      const entry = record.entries.find((x) => /respiratory rate|resp rate|respirations|\bRR\b|breaths? per minute|rate of \d/i.test(x.text) && /\d/.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The respiratory rate was written down as a number, which is the observation that shows hypoventilation before the saturation does.' }
+        : { status: 'missed', explanation: 'The respiratory rate was never recorded. The saturation stays up on oxygen while the breathing fails, so the rate and the sedation score are what catch it.' };
+    },
+    'airway-support': () => {
+      const entry = record.entries.find((x) => /jaw thrust|jaw-thrust|head tilt|chin lift|support(ed)? the airway|airway (opened|held|supported|adjunct)|guedel|\bOPA\b|recovery position/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The airway was never opened or supported. A soft snore in a patient who will not wake is an airway that is not clear, and a hand opens it - oxygen does not.', critical: true };
+      return { status: 'met', explanation: 'The airway was opened and supported, and the record says what that did.' };
+    },
+    'hold-opioid': () => {
+      const entry = record.entries.find((x) => /withheld|held|hold(ing)? the opioid|stopped (the )?(morphine|opioid|infusion)|omitted|not given|no further (morphine|opioid)/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The opioid was never held. Giving more of the drug that stopped him breathing is the one thing that must not happen next.', critical: true };
+      return { status: 'met', explanation: 'The opioid was held, so the cause stopped being topped up.' };
+    },
+    naloxone: () => {
+      const entry = record.entries.find((x) => /naloxone/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'Naloxone was given, which is what gives him his respiratory drive back rather than borrowing minutes.' }
+        : { status: 'missed', explanation: 'Naloxone was never given. Rousing him and supporting the airway buys minutes; reversing the opioid is what restores the drive.' };
+    },
+    'assess-site': () => {
+      const entry = record.entries.find((x) => /groin|access site|femoral|puncture|abdomen|flank|back/i.test(x.text)
+        && /swell|soak|blood|full|firm|ooz|haematoma|dry|soft/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The access site and the abdomen were looked at and the finding was written down, which is what turns back pain into a diagnosis.' }
+        : { status: 'missed', explanation: 'The access site was never inspected. Back pain and nausea after a femoral puncture is bleeding until the groin and the abdomen have been looked at.' };
+    },
+    pressure: () => {
+      const entry = record.entries.find((x) => /press|compress/i.test(x.text) && /groin|femoral|puncture|site/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'Nothing was pressed on the puncture. A bleeding access site is stopped by a hand above the hole, not by waiting for the team.', critical: true };
+      return { status: 'met', explanation: 'Pressure was applied above the puncture and the record says what the swelling did.' };
+    },
+    position: () => {
+      const sat = Boolean(state.p && state.p.flags && state.p.flags.satUp);
+      if (sat) return { status: 'missed', explanation: 'He was sat upright for the back pain. Upright there is nothing compressing the puncture, and the bleeding gets worse.', critical: true };
+      const entry = record.entries.find((x) => /flat|supine|lie (him )?flat|head (of the bed )?down|not sit/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'He stayed flat with the site compressed, which is what keeps the pressure on the puncture.' }
+        : { status: 'met', explanation: 'He was not sat up, so the compression on the puncture stayed where it was.' };
+    },
+    'recognise-reaction': () => {
+      const entry = record.entries.find((x) => /anaphyla|tingl|lips|throat|rash|urticar|wheez|swell|flush/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The reaction was recognised and written down, which is what makes the next three actions happen in the right order.' }
+        : { status: 'missed', explanation: 'The reaction was never recognised. Tingling lips, a tight throat, a flush and a wheeze during an infusion is anaphylaxis, and every minute without adrenaline makes the airway worse.' };
+    },
+    'stop-infusion': () => {
+      const entry = record.entries.find((x) => /stop|halt|disconnect|off\b|ceased/i.test(x.text) && /infusion|ceftriaxone|antibiotic|drug/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The infusion was never stopped. Whatever caused this is still going in, and the reaction keeps building while it does.', critical: true };
+      return { status: 'met', explanation: 'The infusion was stopped, so the trigger stopped being topped up.' };
+    },
+    adrenaline: () => {
+      const entry = record.entries.find((x) => x.kind === 'medication' && /adrenaline|epinephrine/i.test(x.text)) || record.entries.find((x) => /adrenaline|epinephrine/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'Adrenaline was never given. It is the only drug that opens the airway and holds the circulation up in anaphylaxis, and it is given into the thigh before anything else.', critical: true };
+      return { status: 'met', explanation: 'Adrenaline was given, and the record carries the dose and the route.' };
+    },
+    'position-flat': () => {
+      const sat = Boolean(state.p && state.p.flags && state.p.flags.satUp);
+      if (sat) return { status: 'missed', explanation: 'She was sat up to help her breathe. In a patient this vasodilated, upright empties the heart and the pressure falls further - the position can kill before the airway does.', critical: true };
+      const flat = record.entries.find((x) => /flat|supine|legs (up|raised)|lay (her )?down|laid/i.test(x.text));
+      return flat
+        ? { status: 'met', explanation: 'She was laid flat with the legs up, which is what keeps blood returning to the heart while the adrenaline works.' }
+        : { status: 'met', explanation: 'She was not sat up, so nothing made the circulation worse.' };
+    },
+    'postural-bp': () => {
+      const entry = record.entries.find((x) => /ly(ing|ing down)|sitting|supine/i.test(x.text) && /\d{2,3}\/\d{2,3}/.test(x.text)
+        && /stand/i.test(x.text) && /\d{2,3}\/\d{2,3}/.test(x.text.slice(x.text.toLowerCase().indexOf('stand'))));
+      const anyTwo = record.entries.find((x) => /\d{2,3}\/\d{2,3}/.test(x.text) && /stand/i.test(x.text) && /ly(ing|ing down)/i.test(x.text));
+      if (!entry && !anyTwo) return { status: 'missed', explanation: 'The blood pressure was never measured lying and standing. Sitting in a chair tells you nothing about what happens when he stands, and his beta blocker takes away the pulse that would warn you.', critical: true };
+      return { status: 'met', explanation: 'The pressure was measured lying and standing, and the drop is in the record as two numbers.' };
+    },
+    symptoms: () => {
+      const entry = record.entries.find((x) => /dizz|light[- ]?headed|spin|faint|symptom/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'He was asked how he felt, and the answer was written down.' }
+        : { status: 'missed', explanation: 'He was never asked whether he was dizzy. Symptoms are half the diagnosis of postural hypotension and the numbers are the other half.' };
+    },
+    'stand-safely': () => {
+      const p = state.p && state.p.flags ? state.p.flags : {};
+      if (p.walked) return { status: 'missed', explanation: 'He was walked before anything had been measured. He buckled after two steps, and a fall on day four after a stroke is a head injury and a fractured hip, not a setback.', critical: true };
+      if (p.laidBack || p.stoodUp || p.satEdge) return { status: 'met', explanation: 'He was stood with help, or sat back down when the pressure dropped, which is what keeps him off the floor.' };
+      return { status: 'missed', explanation: 'Nobody stood him or sat him back down: the first mobilisation never happened, so the risk was never managed.', critical: true };
+    },
+    'obs-full': () => {
+      const entry = record.entries.find((x) => /temperature|temp\b/i.test(x.text) && /\d/.test(x.text)
+        && /(respiratory rate|resp rate|\bRR\b|breathing)/i.test(x.text)
+        && /(blood pressure|\bBP\b|\d{2,3}\/\d{2,3})/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The full set was never taken. In a man of eighty-four the temperature can be normal and the saturation can be fine while he is in septic shock, so the numbers together - rate, pressure, temperature, breathing - are the only warning you get.', critical: true };
+      return { status: 'met', explanation: 'A full set of observations was taken and written down, including the temperature and the respiratory rate.' };
+    },
+    source: () => {
+      const entry = record.entries.find((x) => /urine|urinary|catheter/i.test(x.text) || /pressure (sore|injury|area)|sacral|skin/i.test(x.text) || /chest/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'A source was looked for and the finding written down, which is what makes the antibiotic a decision rather than a guess.' }
+        : { status: 'missed', explanation: 'No source was looked for. In a care-home resident the urine, the skin and the chest are where it is, and one of them is usually obvious.' };
+    },
+    'pressure-care': () => {
+      const entry = record.entries.find((x) => /pressure|reposition|turn(ed)?\b|sacral/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The pressure area was cared for, which is part of treating the source and not an optional extra.' }
+        : { status: 'missed', explanation: 'The sacral injury was never looked at or offloaded. It is a source of the infection and a place where a sick man gets worse.' };
+    },
+    'check-glucose': () => {
+      const entry = record.entries.find((x) => /glucose|blood sugar|\bBM\b|glucometer|dextrostix/i.test(x.text) && /\d/.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The glucose was never checked. A sweating, drowsy diabetic at home is hypoglycaemia until a number says otherwise, and the number takes ten seconds.', critical: true };
+      return { status: 'met', explanation: 'The glucose was measured and the number is in the record.' };
+    },
+    'treat-hypo': () => {
+      const med = record.entries.find((x) => x.kind === 'medication' && /glucagon|dextrose|glucose/i.test(x.text));
+      if (!med) return { status: 'missed', explanation: 'The hypoglycaemia was never treated. Nothing else in this visit matters until the glucose is coming up.', critical: true };
+      return { status: 'met', explanation: 'The hypoglycaemia was treated, and the record carries the drug, the dose and the route.' };
+    },
+    'airway-position': () => {
+      const p = state.p && state.p.flags ? state.p.flags : {};
+      const entry = record.entries.find((x) => /recovery position|on her side|airway (protected|clear)|face turned/i.test(x.text));
+      if (!entry && !p.recoveryPosition) return { status: 'missed', explanation: 'She was left drowsy with nothing protecting her airway. A patient this drowsy who has been vomiting can aspirate, and the position is free.', critical: true };
+      return { status: 'met', explanation: 'She was put in the recovery position, so if she vomited it went on the floor and not into her lungs.' };
+    },
+    recheck: () => {
+      const first = record.entries.find((x) => /glucose|blood sugar|\bBM\b/i.test(x.text) && /\d/.test(x.text));
+      if (!first) return { status: 'missed', explanation: 'The glucose was never checked, so there was nothing to recheck.' };
+      const again = record.entries.filter((x) => /glucose|blood sugar|\bBM\b/i.test(x.text) && /\d/.test(x.text) && x.simTime > first.simTime);
+      return again.length
+        ? { status: 'met', explanation: 'The glucose was checked again after treatment, which is how you know it worked.' }
+        : { status: 'missed', explanation: 'The glucose was never rechecked. Treatment without a repeat measurement is a guess, and hypoglycaemia comes back.' };
+    },
     escalation: () => {
-      const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
+      const entry = record.entries.find((x) => /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'Escalation to the team was recorded.' }
         : { status: 'missed', explanation: `Nothing was escalated. ${finding('escalation', 'The team needs to know before the patient deteriorates further.')}` };
@@ -350,13 +497,64 @@ export function evaluate({ scenario, state, record, procedures }) {
   // cause was treated. Oxygen would not have been the answer to an apnoea.
   const causeTreated = Boolean(hypoxiaEntry) && Boolean(state.v) && state.v.spo2 >= 92
     && record.entries.some((x) => x.simTime - hypoxiaEntry.simTime <= 180
-      && /stimulat|nebulis|sit the patient|airway cleared|suctioned and cleared|reposition/i.test(x.text));
-  if (!ventilated && !causeTreated && hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
+      && /stimulat|nebulis|salbutamol|ipratropium|adrenaline|oxygen|\bO2\b|CPAP|PEEP|jaw thrust|airway|naloxone|opioid (held|stopped)|sit(ting)? (the patient )?up|upright|reposition|suction/i.test(x.text));
+  // Oxygen already running when the saturation fell is oxygen applied: a patient
+  // on 4 litres who desaturates has not been left without oxygen, the breathing
+  // is what is wrong.
+  const oxygenRunning = Boolean(state.p && (state.p.oxygenDevice || (state.p.fio2 && state.p.fio2 > 0.25) || (state.p.vent && state.p.vent.on)));
+  if (!ventilated && !causeTreated && !oxygenRunning && hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
     safety.push({
       id: 'hypoxia-delay',
       label: 'Hypoxaemia left untreated',
       explanation: firstOxygen === null ? 'The saturation fell below 92% and no oxygen was ever applied.' : `The saturation fell below 92% and oxygen was started ${Math.round(firstOxygen - hypoxiaEntry.simTime)} s later.`,
       reference: 'BTS guideline for oxygen use in adults in healthcare settings (2017).',
+    });
+  }
+  // Oral carbohydrate in a patient who cannot swallow safely is the classic way
+  // to turn a hypoglycaemia into an aspiration.
+  const oral = record.entries.some((x) => x.kind === 'medication' && /oral glucose|glucose gel|dextrose gel/i.test(x.text));
+  const drowsy = state.p && state.p.consciousness !== undefined && state.p.consciousness < 0.75;
+  if (oral && drowsy) {
+    safety.push({
+      id: 'oral-glucose-while-drowsy',
+      label: 'Oral glucose given to a patient who could not swallow',
+      explanation: 'She was too drowsy to swallow safely, so the glucose went where it could not be absorbed and could have gone into her lungs. A patient who cannot swallow needs glucagon or intravenous glucose.',
+      reference: 'Hypoglycaemia in adults: treat by a route the patient can take (JBDS).',
+    });
+  }
+  // A change in behaviour put down to dementia, with nothing measured, is how
+  // sepsis in a care home gets missed: the record says "more confused", and no
+  // observation was ever taken.
+  const blamedDementia = Boolean(state.p && state.p.flags && state.p.flags.blamedDementia);
+  const anyObs = record.entries.some((x) => /temperature|\bNEWS\b|respiratory rate|resp rate/i.test(x.text));
+  if (blamedDementia && !anyObs) {
+    safety.push({
+      id: 'behaviour-not-assessed',
+      label: 'A change in behaviour put down to dementia',
+      explanation: 'The only thing recorded was that he was more confused. In a frail resident that is an illness until the observations say otherwise, and nothing was measured.',
+      reference: 'Sepsis in older people: behaviour change as the presenting sign (NICE).',
+    });
+  }
+  // Walking a patient who has just shown a symptomatic postural drop is how the
+  // fall happens: the drop was measured and the mobilisation went ahead anyway.
+  if (state.p && state.p.flags && state.p.flags.walked && scenario.problem === 'postural-hypotension') {
+    safety.push({
+      id: 'walked-with-postural-drop',
+      label: 'Walked him with a postural drop',
+      explanation: 'He was walked with a pressure that had already fallen on standing. The next event is a fall, and a fall on day four after a stroke is a head injury and a hip.',
+      reference: 'Falls prevention in hospital: lying and standing blood pressure before first mobilisation (NICE).',
+    });
+  }
+  // An antihistamine or a steroid given without adrenaline is the classic fatal
+  // substitution: the rash settles, the airway closes.
+  const antihistamine = record.entries.some((x) => x.kind === 'medication' && /chlorphenamine|antihistamine|hydrocortisone|steroid|prednisolone/i.test(x.text));
+  const adrenalineGiven = record.entries.some((x) => x.kind === 'medication' && /adrenaline|epinephrine/i.test(x.text));
+  if (antihistamine && !adrenalineGiven && scenario.problem === 'anaphylaxis') {
+    safety.push({
+      id: 'antihistamine-not-adrenaline',
+      label: 'An antihistamine or steroid given instead of adrenaline',
+      explanation: 'The rash will settle and the airway will not. Adrenaline is the drug that treats anaphylaxis; antihistamines and steroids are given after it, never instead of it.',
+      reference: 'Resuscitation Council UK anaphylaxis guideline.',
     });
   }
   for (const proc of procedures) {
@@ -378,7 +576,9 @@ export function evaluate({ scenario, state, record, procedures }) {
   const totalPoints = items.reduce((a, b) => a + b.points, 0);
   const totalMax = items.reduce((a, b) => a + b.max, 0);
   const score = pct(totalPoints, totalMax);
-  const critical = [...items.filter((i) => i.critical), ...safety];
+  // Safety rows are always misses; they carry no status of their own, so give
+  // them one here rather than letting a caller print an undefined status.
+  const critical = [...items.filter((i) => i.critical), ...safety.map((s) => ({ ...s, status: 'missed' }))];
 
   return {
     score,
