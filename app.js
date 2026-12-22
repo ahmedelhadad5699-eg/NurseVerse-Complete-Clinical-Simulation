@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=21';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=21';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=21';
-import { examine, siteById } from './findings.js?v=21';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=21';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=21';
-import { evaluate } from './evaluate.js?v=21';
-import { ClinicalAudio } from './audio.js?v=21';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=21';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=21';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=21';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=21';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=21';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=21';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=21';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=22';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=22';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=22';
+import { examine, siteById } from './findings.js?v=22';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=22';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=22';
+import { evaluate } from './evaluate.js?v=22';
+import { ClinicalAudio } from './audio.js?v=22';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=22';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=22';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=22';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=22';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=22';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=22';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=22';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -539,7 +539,8 @@ function renderCarePane() {
     <button class="btn btn-line" data-act="intervention" data-kind="antibiotic">Give antibiotic</button>
     <button class="btn btn-line" data-act="intervention" data-kind="position">Sit the patient upright</button>
     <button class="btn btn-line" data-act="assess-pain">Assess pain score</button>
-    <button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>`;
+    <button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>
+    ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}`;
 
   pane.innerHTML = `
     <section class="panel">
@@ -983,6 +984,21 @@ function onProcedureProgress(run, stepDef, choice) {
   }
 }
 
+/**
+ * Reading the ventilator settings is a clinical act: the student has to go and
+ * look. The first time they open the monitor on a ventilated patient, the
+ * settings they would have read are recorded for them.
+ */
+function noteVentRead() {
+  const p = app.engine.p;
+  const v = p.vent;
+  if (!v || !v.on || p.flags.ventRead) return;
+  p.flags.ventRead = true;
+  const d = v.d || {};
+  const mode = (VENT_MODES.find((m) => m.id === v.mode) || VENT_MODES[0]).label;
+  app.record.recordAssessment(p.t, 'Ventilator', `${mode}, FiO2 ${Math.round(v.fio2 * 100)}%, PEEP ${v.peep} cmH2O, rate ${v.rate}/min, tidal volume ${v.vt} mL. Peak pressure ${Math.round(d.pip ?? 0)} cmH2O, plateau ${Math.round(d.pplat ?? 0)}.`);
+}
+
 function onProcedureFinished(run) {
   const kindFor = { 'iv-cannulation': 'iv', oxygen: 'oxygen', suction: 'suction', catheterisation: 'catheter', 'wound-dressing': 'wound' };
   // A procedure records the same thing whether it was started from the bedside
@@ -1036,7 +1052,10 @@ document.addEventListener('click', (ev) => {
   if (!el) return;
   const act = el.dataset.act;
   if (act === 'start') startScenario(el.dataset.id);
-  else if (act === 'tab') setTab(el.dataset.tab);
+  else if (act === 'tab') {
+    setTab(el.dataset.tab);
+    if (el.dataset.tab === 'monitor') noteVentRead();
+  }
   else if (act === 'technique') {
     app.examTechnique = el.dataset.t;
     document.querySelectorAll('[data-act="technique"]').forEach((b) => b.classList.toggle('is-on', b.dataset.t === app.examTechnique));
@@ -1137,6 +1156,19 @@ document.addEventListener('click', (ev) => {
     const score = Math.round(app.engine.p.painScore ?? 0);
     app.record.recordAssessment(app.engine.p.t, 'Pain score', `${score}/10 at rest, on a 0-10 verbal scale.`);
     toast($('#toast-host'), `Pain assessed at ${score}/10 and recorded`, 'ok');
+    renderCarePane();
+  } else if (act === 'assess-sedation') {
+    const p = app.engine.p;
+    // A rough RASS from the model's consciousness, for a sedated patient.
+    const rass = p.sedated ? (p.consciousness < 0.2 ? -5 : p.consciousness < 0.3 ? -4 : -3) : p.consciousness > 0.9 ? 0 : -1;
+    app.record.recordAssessment(p.t, 'Sedation (RASS)', `RASS ${rass}. ${rass <= -4 ? 'Deeply sedated, not rousable to voice.' : rass === -3 ? 'Responds to voice, not to touch alone.' : 'Calm and cooperative.'} Comfort on the tube checked; no biting, no coughing against the ventilator.`);
+    toast($('#toast-host'), `Sedation assessed: RASS ${rass}, recorded`, 'ok');
+    renderCarePane();
+  } else if (act === 'check-art-line') {
+    const p = app.engine.p;
+    const map = Math.round(app.engine.v.map ?? 0);
+    app.record.recordAssessment(p.t, 'Arterial line', `Right radial arterial line: trace present and square, mean pressure ${map} mmHg. Line is level at the phlebostatic axis and the transducer is zeroed.`);
+    toast($('#toast-host'), `Arterial line checked: mean pressure ${map} mmHg`, 'ok');
     renderCarePane();
   } else if (act === 'save-note') {
     saveNote();
