@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=35';
+import { defaultVent, ventDerived } from './vent.js?v=36';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -128,6 +128,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     urineRate: 1.0, // mL/kg/h
     painScore: profile.painScore ?? 2, // 0..10
     // Rhythm control
+    afRisk: profile.afRisk ?? false,
     rhythm: profile.rhythm ?? 'sinus',
     rhythmRate: profile.hr ?? 76,
     irregularity: 0,
@@ -161,8 +162,12 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
 function haemodynamics(p, preloadFactor = 1) {
   const preload = clamp(p.vol, 0.35, 1.2);
   // Frank-Starling: stroke volume rises with preload, then flattens.
-  const sv = 70 * p.contractility * Math.pow(preload, 1.15) * (1 - 0.25 * Math.max(0, preload - 1.05)) * clamp(preloadFactor, 0.4, 1.1);
+  let sv = 70 * p.contractility * Math.pow(preload, 1.15) * (1 - 0.25 * Math.max(0, preload - 1.05)) * clamp(preloadFactor, 0.4, 1.1);
   const hrEff = clamp(p.hr, 30, 200);
+  // Atrial fibrillation loses the atrial kick and shortens filling time, so the
+  // stroke volume falls as the rate climbs. Without this a fast AF patient looks
+  // healthier than a slow one, which is the opposite of the bedside.
+  if (p.rhythm === 'af') sv = sv * clamp(1 - 0.012 * (hrEff - 90), 0.55, 1);
   const co = (hrEff * sv) / 1000; // L/min
   const svrAbs = 18.6 * p.svr; // mmHg * min / L
   const map = clamp(co * svrAbs, 15, 180);
@@ -423,7 +428,9 @@ function rhythmTick(state, dt) {
   const p = state.p;
   if (p.rhythm === 'sinus') {
     p.rhythmRate = p.hr;
-    if (!p.flags.af && (p.pao2 < 62 && p.sepsisDrive > 0.35) && state.rng() < 0.002 * dt * 60) {
+    // Only cases that declare an arrhythmia risk flip into AF on their own; a
+    // case that does not teach AF should not wander into it.
+    if (p.afRisk && !p.flags.af && (p.pao2 < 62 && p.sepsisDrive > 0.35) && state.rng() < 0.002 * dt * 60) {
       p.rhythm = 'af';
       p.flags.af = true;
       p.irregularity = 0.35;
@@ -435,7 +442,9 @@ function rhythmTick(state, dt) {
     p.flags.pvc = ectopy > 0.25 ? ectopy * 0.6 : 0;
   }
   if (p.rhythm === 'af') {
-    p.rhythmRate = clamp(p.hr * 1.1, 60, 170);
+    // In AF the ventricular rate is the heart rate: the monitor, the strip and
+    // the record must all agree on one number.
+    p.rhythmRate = clamp(p.hr, 60, 190);
     p.irregularity = 0.35;
   }
 }
