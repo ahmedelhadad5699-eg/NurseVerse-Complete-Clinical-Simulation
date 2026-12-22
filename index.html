@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#04101F" />
+    <meta name="description" content="NurseVerse Complete Clinical Simulation - an interactive hospital training environment for nursing education." />
+    <title>NurseVerse Clinical Simulation</title>
+    
+    
+    <style>:root {
+  --navy: #04101f;
+  --navy-2: #081a2c;
+  --navy-3: #0d2338;
+  --line: #17364f;
+  --cyan: #00e5ff;
+  --cyan-dim: #0e7c8c;
+  --text: #e8f4fb;
+  --muted: #8fb0c4;
+  --ok: #22d3a6;
+  --warn: #f5b942;
+  --bad: #ff5c72;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--navy);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  overscroll-behavior-y: contain;
+}
+
+#app { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+
+h1 { font-size: 1.05rem; margin: 0; letter-spacing: 0.2px; }
+h2 { font-size: 0.95rem; margin: 0 0 0.6rem; color: var(--cyan); letter-spacing: 0.3px; text-transform: uppercase; }
+h3 { font-size: 1rem; margin: 0.2rem 0 0.35rem; }
+p { margin: 0 0 0.6rem; }
+.muted { color: var(--muted); font-size: 0.86rem; }
+
+.boot { padding: 3rem 1.2rem; text-align: center; }
+
+/* top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  background: linear-gradient(180deg, rgba(4,16,31,0.98), rgba(4,16,31,0.9));
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+.topbar .sub { margin: 0; color: var(--muted); font-size: 0.74rem; }
+.sim-top { padding: 0.5rem 0.7rem; }
+.tb-left { display: flex; align-items: center; gap: 0.55rem; min-width: 0; }
+.tb-left h1 { font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-right { display: flex; align-items: center; gap: 0.35rem; }
+.clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--cyan); font-size: 0.95rem; }
+
+/* layout */
+.screen { flex: 1; padding: 0.8rem 0.8rem 5.5rem; display: block; }
+.panel {
+  background: var(--navy-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.9rem;
+  margin-bottom: 0.8rem;
+}
+.tabpane { display: none; }
+.tabpane.is-on { display: block; }
+
+/* buttons */
+.btn {
+  appearance: none; border: 1px solid var(--cyan-dim); background: linear-gradient(180deg, #0f3d52, #0a2738);
+  color: var(--text); font: inherit; font-weight: 600;
+  padding: 0.72rem 0.9rem; border-radius: 12px; width: 100%; cursor: pointer;
+  min-height: 44px;
+}
+.btn:active { transform: translateY(1px); }
+.btn-line { background: transparent; border-color: var(--line); font-weight: 500; }
+.btn-ghost { background: rgba(0,229,255,0.12); border-color: var(--cyan); }
+.btn-danger { background: linear-gradient(180deg, #5b1b26, #3a1119); border-color: #8c2b39; }
+.btn-sm { padding: 0.55rem 0.7rem; font-size: 0.85rem; min-height: 40px; }
+.btn-col { display: flex; flex-direction: column; gap: 0.5rem; }
+.btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.btn-row > .btn { flex: 1 1 45%; }
+.icon-btn {
+  background: var(--navy-3); border: 1px solid var(--line); color: var(--text);
+  border-radius: 10px; min-width: 40px; height: 38px; font: inherit; font-size: 0.85rem; cursor: pointer; padding: 0 0.5rem;
+}
+
+/* tab bar */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: rgba(6,20,34,0.98); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabbar button {
+  background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.8rem; font-weight: 600;
+  padding: 0.85rem 0.2rem; cursor: pointer; border-top: 2px solid transparent;
+}
+.tabbar button.is-on { color: var(--cyan); border-top-color: var(--cyan); }
+
+/* cards */
+.cards { display: grid; gap: 0.6rem; }
+.card {
+  text-align: left; background: var(--navy-3); border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--text); padding: 0.85rem; font: inherit; cursor: pointer; display: block; width: 100%;
+}
+.card:active { border-color: var(--cyan-dim); }
+.sc-top { display: flex; gap: 0.4rem; margin-bottom: 0.35rem; }
+.scenario-card p { color: var(--muted); font-size: 0.85rem; }
+.sc-go { color: var(--cyan); font-weight: 700; font-size: 0.85rem; }
+.pill {
+  display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  padding: 0.18rem 0.5rem; border-radius: 999px; background: rgba(0,229,255,0.12); color: var(--cyan);
+}
+.pill-dim { background: rgba(143,176,196,0.14); color: var(--muted); }
+.pill-ok { background: rgba(34,211,166,0.16); color: var(--ok); }
+.proc-card { display: grid; gap: 0.35rem; }
+.dept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.dept-list li { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; padding: 0.4rem 0.55rem; border-radius: 9px; background: var(--navy-3); }
+.dept-off { opacity: 0.55; }
+.dept-list span { color: var(--muted); font-size: 0.75rem; }
+.warn-panel { border-color: #6b5320; background: #1a1608; }
+.warn-panel h2 { color: var(--warn); }
+
+/* facts */
+.facts { margin: 0 0 0.7rem; display: grid; gap: 0.5rem; }
+.facts dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.facts dd { margin: 0; font-size: 0.9rem; }
+
+/* segmentation */
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem; margin-bottom: 0.6rem; }
+.seg button {
+  background: var(--navy-3); border: 1px solid var(--line); color: var(--muted);
+  font: inherit; font-size: 0.78rem; padding: 0.5rem 0.2rem; border-radius: 10px; cursor: pointer; text-transform: capitalize;
+}
+.seg button.is-on { color: var(--navy); background: var(--cyan); border-color: var(--cyan); font-weight: 700; }
+
+/* body map */
+.bodymap-wrap { background: radial-gradient(circle at 50% 40%, #0f2b40, #06182a); border-radius: var(--radius); padding: 0.4rem; border: 1px solid var(--line); }
+.bodymap { width: 100%; height: auto; display: block; max-height: 320px; }
+.bm-hot rect { fill: rgba(0,229,255,0.06); stroke: rgba(0,229,255,0.28); stroke-width: 0.4; cursor: pointer; }
+.bm-hot.is-heart rect { fill: rgba(255,92,114,0.12); stroke: rgba(255,92,114,0.5); }
+.bm-hot:active rect, .bm-hot.is-active rect { fill: rgba(0,229,255,0.35); }
+.bm-label { font-size: 2.4px; fill: #9fc4d8; pointer-events: none; }
+.modal-map { max-height: 260px; overflow: hidden; }
+
+.exam-result { margin-top: 0.6rem; padding: 0.6rem 0.7rem; border-radius: 10px; background: var(--navy-3); border-left: 3px solid var(--cyan-dim); font-size: 0.88rem; min-height: 2.4rem; }
+.exam-result.is-abnormal { border-left-color: var(--warn); background: #1b1508; }
+.exam-result.is-error { border-left-color: var(--bad); }
+.exam-result p { margin: 0.25rem 0 0; }
+.finding-list { margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted); }
+
+/* monitor */
+.monitor-panel { padding: 0.6rem; }
+.mon-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.35rem; }
+.rhythm { font-size: 0.82rem; font-weight: 700; color: var(--cyan); }
+.mon-state { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.mon-state.is-alarm { color: var(--bad); font-weight: 700; }
+.ecg { width: 100%; height: 130px; border-radius: 10px; display: block; background: #0b1220; }
+.mon-controls { display: flex; gap: 0.4rem; margin: 0.5rem 0; }
+.mon-controls .btn { flex: 1; }
+
+.vitals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; margin-bottom: 0.55rem; }
+.vs { background: var(--navy-3); border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.45rem; display: flex; flex-direction: column; }
+.vs-l { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.vs-v { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #7dffd4; }
+.vs-u { font-size: 0.62rem; color: var(--muted); }
+.vs.warn .vs-v { color: var(--warn); }
+.vs.crit .vs-v { color: var(--bad); }
+.vs.off .vs-v { color: #3c5c72; }
+
+.obs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.obs { background: var(--navy-3); border-radius: 9px; padding: 0.45rem 0.55rem; display: flex; flex-direction: column; font-size: 0.78rem; }
+.obs span { color: var(--muted); font-size: 0.7rem; }
+
+/* modal */
+.modal-back { position: fixed; inset: 0; background: rgba(2,8,16,0.75); z-index: 60; display: flex; align-items: flex-end; }
+.modal {
+  background: var(--navy-2); border: 1px solid var(--line); border-radius: 18px 18px 0 0;
+  padding: 1rem; width: 100%; max-height: 88dvh; overflow-y: auto;
+}
+.modal-head { display: flex; justify-content: space-between; align-items: center; }
+.prompt { font-weight: 600; margin: 0.4rem 0 0.8rem; }
+.proc-feedback { margin-top: 0.7rem; font-size: 0.85rem; min-height: 1.2rem; }
+.proc-feedback.ok { color: var(--ok); }
+.proc-feedback.bad { color: var(--bad); }
+.chk { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.6rem; background: var(--navy-3); border-radius: 10px; font-size: 0.88rem; }
+.chk input { width: 20px; height: 20px; accent-color: var(--cyan); }
+.range { width: 100%; accent-color: var(--cyan); margin: 0.5rem 0; }
+.range-val { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
+.btn-hold { background: linear-gradient(180deg, #123f52, #0a2738); }
+.lbl { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.6rem; }
+textarea, select {
+  width: 100%; background: var(--navy-3); color: var(--text); border: 1px solid var(--line);
+  border-radius: 10px; padding: 0.6rem; font: inherit; margin-top: 0.25rem;
+}
+
+/* record */
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; max-height: 320px; overflow-y: auto; }
+.tl { display: grid; grid-template-columns: 3.2rem 1fr auto; gap: 0.4rem; font-size: 0.8rem; padding: 0.35rem 0.45rem; background: var(--navy-3); border-radius: 8px; align-items: start; }
+.tl-t { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-s { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+.tl-system .tl-s { color: var(--warn); }
+.tl-trainee .tl-s { color: var(--cyan); }
+.vtable { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.vtable th, .vtable td { text-align: left; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
+.plain { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.plain li { margin-bottom: 0.35rem; }
+
+/* evaluation */
+.score-panel { text-align: center; }
+.score { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; margin-bottom: 0.5rem; }
+.score span { font-size: 2.6rem; font-weight: 800; color: var(--cyan); }
+.score small { color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-size: 0.72rem; }
+.dom { display: grid; grid-template-columns: 6.5rem 1fr 2.6rem; align-items: center; gap: 0.5rem; font-size: 0.82rem; margin-bottom: 0.45rem; }
+.bar { height: 8px; background: var(--navy-3); border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan-dim), var(--cyan)); }
+.evlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.ev { background: var(--navy-3); border-radius: 10px; padding: 0.6rem 0.7rem; border-left: 3px solid var(--line); }
+.ev-met { border-left-color: var(--ok); }
+.ev-partial { border-left-color: var(--warn); }
+.ev-missed { border-left-color: var(--bad); }
+.ev-top { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.86rem; }
+.ev-badge { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.ev p { margin: 0.3rem 0 0; font-size: 0.82rem; color: var(--muted); }
+
+/* toast */
+#toast-host { position: fixed; left: 0.8rem; right: 0.8rem; bottom: 5.2rem; z-index: 70; display: grid; gap: 0.4rem; pointer-events: none; }
+.toast { background: #10334a; border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; font-size: 0.85rem; box-shadow: 0 8px 20px rgba(0,0,0,0.35); transition: opacity 0.4s; }
+.toast-ok { border-color: var(--ok); }
+.toast-warn { border-color: var(--warn); }
+.toast-bad { border-color: var(--bad); }
+.toast-out { opacity: 0; }
+
+@media (min-width: 620px) {
+  .screen { max-width: 720px; margin: 0 auto; }
+  .vitals { grid-template-columns: repeat(6, 1fr); }
+  .modal-back { align-items: center; justify-content: center; }
+  .modal { max-width: 560px; border-radius: 18px; }
+  #toast-host { left: 50%; transform: translateX(-50%); width: 520px; }
+}
+</style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="boot">
+        <h1>NurseVerse Clinical Simulation</h1>
+        <p>Loading the clinical engine...</p>
+        <noscript>This simulation needs JavaScript enabled.</noscript>
+      </div>
+    </div>
+    <script>(()=>{var c=(n,e,t)=>n<e?e:n>t?t:n;function W(n){let e=n>>>0;return function(){e=e+1831565813|0;let a=Math.imul(e^e>>>15,1|e);return a=a+Math.imul(a^a>>>7,61|a)^a,((a^a>>>14)>>>0)/4294967296}}function te(n,e=7.4,t=37){let a=26.6*(1+.45*(7.4-e))*(1+.012*(t-37)),i=2.7,o=Math.max(1,n),r=Math.pow(o,i)/(Math.pow(o,i)+Math.pow(a,i));return c(r*100,0,100)}function Ce({fio2:n,paco2:e,shunt:t,diffusion:a=1}){let o=(n*713-e/.8)*(1-c(t,0,.6))*a;return c(o,20,600)}function z({hco3:n,paco2:e}){let t=n/Math.max(.8,.03*e);return c(6.1+Math.log10(t),6.6,7.8)}function ne(n,e=20261222,t=null){let a={age:n.age??40,weightKg:n.weightKg??70,sex:n.sex??"male",vol:n.vol??1,svr:n.svr??1,svrBase:n.svr??1,contractility:n.contractility??1,artCompliance:n.artCompliance??1.6,hrSet:n.hr??76,hr:n.hr??76,rr:n.rr??14,vt:n.vt??480,compliance:n.compliance??1,airwayResistance:n.airwayResistance??1,shunt:n.shunt??.03,shuntBase:n.shunt??.03,fio2:n.fio2??.21,oxygenDevice:null,paco2:n.paco2??40,pao2:n.pao2??95,temp:n.temp??37,infection:n.infection??0,sepsisDrive:n.sepsisDrive??0,lactate:n.lactate??1,hco3:n.hco3??24,glucose:n.glucose??5.5,potassium:n.potassium??4.2,consciousness:n.consciousness??1,urineRate:1,painScore:n.painScore??2,rhythm:n.rhythm??"sinus",rhythmRate:n.hr??76,irregularity:0,monitor:{ecg:!1,spo2:!1,nibp:!1},t:0,ended:!1,flags:{},log:[]};a.svr=c(a.svrBase*(1-.65*a.sepsisDrive),.25,1.3);let i=W(e),o={p:a,v:{},rng:i,seed:e,scenarioId:t,tickCount:0};return U(o),o}function j(n){let e=c(n.vol,.35,1.2),t=70*n.contractility*Math.pow(e,1.15)*(1-.25*Math.max(0,e-1.05)),i=c(n.hr,30,200)*t/1e3,o=18.6*n.svr,r=c(i*o,15,180),u=c(t/n.artCompliance,8,110),m=c(r+.66*u,30,260),b=c(r-.34*u,10,160);return{sv:t,co:i,map:r,sbp:m,dbp:b,pp:u}}function ae(n,e){let t=c((e.map-35)/40,0,1.05),a=c(e.co/4.2,0,1.1),i=c((n.pao2-35)/45,.05,1);return c(t*a*i*1,0,1.2)}function U(n){let e=n.p,t=j(e),a=z({hco3:e.hco3,paco2:e.paco2});e.pao2=Ce({fio2:e.fio2,paco2:e.paco2,shunt:e.shunt});let i=Me(e.pao2,a,e.temp),o=ae(e,t),r=Re(e,t,i);e.consciousness=e.consciousness+(r-e.consciousness)*.06;let u=c((t.map-50)/30,0,1)*c(t.co/4,0,1);e.urineRate=c(1*u,0,2.5);let m=b=>(n.rng()-.5)*2*b;return n.v={hr:Math.round(c(e.hr+m(1.2),20,220)),sbp:Math.round(c(t.sbp+m(1.5),30,260)),dbp:Math.round(c(t.dbp+m(1.2),10,150)),map:Math.round(c(t.map+m(1.2),15,180)),rr:Math.round(c(e.rr+m(.4),4,60)),spo2:Math.round(c(i+m(.6),40,100)),temp:Math.round((e.temp+m(.05))*10)/10,co:Math.round(t.co*10)/10,sv:Math.round(t.sv),pao2:Math.round(e.pao2),paco2:Math.round(e.paco2),ph:Math.round(a*100)/100,lactate:Math.round(e.lactate*10)/10,glucose:Math.round(e.glucose*10)/10,potassium:Math.round(e.potassium*10)/10,urineRate:Math.round(e.urineRate*100)/100,consciousness:Math.round(e.consciousness*100)/100,avpu:Ie(e.consciousness),gcs:Pe(e.consciousness),capRefill:Math.round(Ee(e,t)*10)/10,perfusion:Math.round(o*100)/100,rhythm:e.rhythm,workOfBreathing:Math.round(Le(e,i)*100)/100},n.v}function Me(n,e,t){return te(n,e,t)}function Re(n,e,t){let a=1;return e.map<60&&(a-=(60-e.map)/45),t<90&&(a-=(90-t)/45),n.paco2>60&&(a-=(n.paco2-60)/60),n.glucose<3.5&&(a-=(3.5-n.glucose)/3),n.temp>39.5&&(a-=(n.temp-39.5)/4),a-=c(n.sepsisDrive,0,1)*.22,c(a,0,1)}function Ie(n){return n>.85?"A":n>.6?"V":n>.35?"P":"U"}function Pe(n){return Math.round(c(3+12*n,3,15))}function Ee(n,e){let t=2;return t+=c((70-e.map)/12,0,4),t+=c((4.2-e.co)*.9,0,3),n.temp<36&&(t+=(36-n.temp)*.6),c(t,1,9)}function Le(n,e){let t=c((n.rr-18)/22,0,1),a=c((1-n.compliance)*1.2,0,1),i=c((94-e)/12,0,1);return c(.5*t+.3*a+.4*i,0,1)}function se(n,e){let t=n.p;if(n.p.ended)return n;if(e=c(e,0,1),t.t+=e,n.tickCount+=1,t.infection>0){let Se=t.antibioticActive?-.02:.004*(.4+t.infection);t.infection=c(t.infection+Se*e,0,1),t.sepsisDrive=c(t.sepsisDrive+(t.infection-t.sepsisDrive)*.02*e,0,1),t.shunt=c(t.shuntBase*(1+.55*t.infection),0,.55);let Te=36.8+2.4*t.infection*(1-.35*c(t.sepsisDrive,0,1));t.temp+=(Te-t.temp)*.01*e*60/60}let a=j(t).map,i=c((88-a)*1,-22,52),o=c((t.temp-37)*6,0,22),r=t.painScore*1.5,u=t.sepsisDrive*18,m=c(t.hrSet+i+o+r+u,40,165);t.hr+=(m-t.hr)*c(e/12,0,1);let b=c(t.svrBase*(1-.65*t.sepsisDrive),.25,1.3);t.svr+=(b-t.svr)*c(e/30,0,1),t.sepsisDrive>.2&&(t.vol=c(t.vol-35e-5*t.sepsisDrive*e,.4,1.3));let h=te(t.pao2,z({hco3:t.hco3,paco2:t.paco2}),t.temp),d=c((94-h)*1.1,0,22),f=c((1-t.compliance)*40,0,16),v=c((t.paco2-40)*.45,0,14),$=c((7.35-z({hco3:t.hco3,paco2:t.paco2}))*40,0,10),M=t.flags&&t.flags.fatigue?.55:1,L=c((13+d+v+$+f)*M,6,38);t.rr+=(L-t.rr)*c(e/10,0,1);let A=c(480*t.compliance*(1-.15*c((t.rr-20)/26,0,1)),120,700);t.vt+=(A-t.vt)*c(e/20,0,1);let F=Math.max(.6,t.rr*(t.vt-120)/1e3),l=.22*(1+.25*t.sepsisDrive+.1*c((t.temp-37)/2,0,1)),g=c(.863*l*1e3/F,18,110);t.paco2+=(g-t.paco2)*c(e/45,0,1);let y=ae(t,j(t)),R=y<.9?(.9-y)*.012:0,$e=t.lactate>2&&y>.95?.003:0;t.lactate=c(t.lactate+(R-$e)*e,.4,20);let Ae=c(24-.55*(t.lactate-1),6,30);return t.hco3+=(Ae-t.hco3)*c(e/120,0,1),qe(n,e),(t.sepsisDrive>.3||t.infection>.5)&&(t.glucose=c(t.glucose+.004*e,3,20)),U(n),n}function qe(n,e){let t=n.p;t.rhythm==="sinus"?(t.rhythmRate=t.hr,!t.flags.af&&t.pao2<62&&t.sepsisDrive>.35&&n.rng()<.002*e*60&&(t.rhythm="af",t.flags.af=!0,t.irregularity=.35,S(n,"system","rhythm","Cardiac rhythm changed to atrial fibrillation"))):t.rhythm==="af"&&(t.rhythmRate=c(t.hr*1.1,60,170),t.irregularity=.35)}function S(n,e,t,a,i={}){n.p.log.push({t:Math.round(n.p.t),source:e,kind:t,text:a,...i})}function P(n,e){let t=n.p,a={ok:!0,message:""};switch(e.type){case"oxygen":{let{device:i,flow:o}=e,u={nasal:{fio2:m=>.24+.04*c(m,1,6),label:"nasal cannula"},mask:{fio2:m=>.28+.035*c(m,5,10),label:"simple face mask"},rebreather:{fio2:m=>.6+.03*c(m,10,15),label:"non-rebreather mask"},venturi:{fio2:()=>.4,label:"Venturi mask 40%"}}[i];if(!u)return{ok:!1,message:"Unknown oxygen device."};t.oxygenDevice=i,t.fio2=c(u.fio2(o),.21,.95),a.message=`Applied ${u.label} at ${o} L/min (FiO2 about ${Math.round(t.fio2*100)}%).`,S(n,"trainee","intervention",a.message);break}case"fluid":{let i=e.ml??500;t.vol=c(t.vol+i/8e3,.3,1.45),a.message=`Infused ${i} mL crystalloid.`,S(n,"trainee","intervention",a.message);break}case"antibiotic":{t.antibioticActive=!0,a.message="Antibiotic administered.",S(n,"trainee","medication",a.message);break}case"position":{e.position==="upright"?(t.compliance=c(t.compliance+.06,.4,1.4),a.message="Patient sat upright; work of breathing reduced."):e.position==="supine"&&(t.compliance=c(t.compliance-.03,.4,1.4),a.message="Patient laid supine."),S(n,"trainee","intervention",a.message);break}case"analgesia":{t.painScore=c(t.painScore-4,0,10),a.message="Analgesia given; pain score reduced.",S(n,"trainee","medication",a.message);break}default:return{ok:!1,message:"Unsupported intervention."}}return U(n),a}var N=250,Ne=6,T=(n,e,t)=>Math.exp(-((n-e)*(n-e))/(2*t*t));function Be(n,e,t){switch(n){case"wide":return-.35*T(e,-.03,.025)+1.05*T(e,0,.035)-.55*T(e,.055,.035)+.28*T(e,.26,.06);default:return-.12*T(e,-.022,.009)+1*T(e,0,.012)-.22*T(e,.024,.012)+.3*T(e,.24,.055)}}function De(n){return .13*T(n,0,.028)}var B=class{constructor(e,t=7){this.state=e,this.rng=W(t),this.buffer=new Float32Array(N*Ne),this.writeIndex=0,this.t=0,this.beats=[],this.nextBeatAt=.2,this.captured=[]}rhythmLabel(){let t=this.state.p,a=Math.round(t.hr);switch(t.rhythm){case"af":return`Atrial fibrillation, ${a} bpm`;case"vt":return"Ventricular tachycardia";case"vf":return"Ventricular fibrillation";case"asystole":return"Asystole";case"svt":return`Supraventricular tachycardia, ${a} bpm`;default:return a>100?`Sinus tachycardia, ${a} bpm`:a<60?`Sinus bradycardia, ${a} bpm`:`Sinus rhythm, ${a} bpm`}}advance(e){let t=this.state.p,a=Math.max(1,Math.round(e*N)),i=60/c(t.rhythmRate||t.hr,25,220);if(t.rhythm==="asystole"||t.rhythm==="vf")this.beats.length=0,this.nextBeatAt=this.t+i;else if(t.rhythm==="af")for(;this.nextBeatAt<this.t+e;){this.beats.push({t:this.nextBeatAt,kind:"narrow",p:!1});let r=.55+.9*this.rng();this.nextBeatAt+=i*r}else if(t.rhythm==="vt")for(;this.nextBeatAt<this.t+e;)this.beats.push({t:this.nextBeatAt,kind:"wide",p:!1}),this.nextBeatAt+=60/c(t.rhythmRate||160,100,220);else for(;this.nextBeatAt<this.t+e;)this.beats.push({t:this.nextBeatAt,kind:"narrow",p:!0}),this.nextBeatAt+=i;let o=this.t-2;for(;this.beats.length&&this.beats[0].t<o;)this.beats.shift();for(let r=0;r<a;r+=1){let u=this.t+r/N;this.push(this.sampleAt(u))}this.t+=e}sampleAt(e){let t=this.state.p,a=0;if(t.rhythm==="vf")a=.32*Math.sin(2*Math.PI*4.1*e+1.2)+.22*Math.sin(2*Math.PI*6.7*e+.4)+.14*Math.sin(2*Math.PI*2.9*e+2.1),a+=(this.rng()-.5)*.05;else if(t.rhythm==="asystole")a=(this.rng()-.5)*.03;else{t.rhythm==="flutter"&&(a+=.14*Math.sin(2*Math.PI*5*e));for(let i of this.beats){let o=e-i.t;o>-.3&&o<.5&&(a+=Be(i.kind,o),i.p&&(a+=De(o+.16)))}t.rhythm==="af"&&(a+=(this.rng()-.5)*.06),a+=.05*Math.sin(2*Math.PI*(t.rr/60)*e),a+=(this.rng()-.5)*.012}return a}push(e){this.buffer[this.writeIndex]=e,this.writeIndex=(this.writeIndex+1)%this.buffer.length}strip(){let e=new Float32Array(this.buffer.length);for(let t=0;t<this.buffer.length;t+=1)e[t]=this.buffer[(this.writeIndex+t)%this.buffer.length];return e}capture(e={}){let t=this.strip(),a=1/0,i=-1/0;for(let r of t)r<a&&(a=r),r>i&&(i=r);let o={id:`ecg-${Date.now()}-${this.captured.length+1}`,simTime:Math.round(this.state.p.t),label:this.rhythmLabel(),hr:Math.round(this.state.p.hr),samples:Array.from(t),sampleRate:N,amplitude:Math.round((i-a)*100)/100,...e};return this.captured.push(o),o}};var D=[{id:"er",name:"Emergency Department",status:"implemented",purpose:"Triage, resuscitation, first-hour care of the undifferentiated patient.",equipment:["Cardiac monitor","Stethoscope","IV cannulation set","Oxygen delivery","NIBP cuff","Pulse oximeter"],workflow:["Arrival","Triage","Primary survey (A-E)","Monitoring","Interventions","Reassessment","Documentation","Handover"]},{id:"icu",name:"Intensive Care Unit",status:"planned",purpose:"Ventilated and haemodynamically unstable patients.",equipment:["Ventilator","Arterial line","Infusion pumps"],workflow:["Shift handover","Ventilator check","Sedation review","ABCDE bundle"]},{id:"ccu",name:"Coronary Care Unit",status:"planned",purpose:"Acute coronary syndromes and arrhythmias.",equipment:["12-lead ECG","Defibrillator","Infusion pumps"],workflow:["Chest pain pathway","Rhythm monitoring","Reperfusion handover"]},{id:"medical-ward",name:"Medical Ward",status:"planned",purpose:"Acute medical admissions and chronic disease care.",equipment:["Vital-signs trolley","Glucometer","Medication trolley"],workflow:["Admission","Care plan","Drug round","Discharge planning"]},{id:"surgical-ward",name:"Surgical Ward",status:"planned",purpose:"Perioperative nursing and wound care.",equipment:["Wound dressing set","Drains","PCA pump"],workflow:["Pre-op checklist","Post-op observations","Wound review"]},{id:"pediatric",name:"Pediatric Ward",status:"planned",purpose:"Age-appropriate assessment and family-centred care.",equipment:["Paediatric sizes","Weight-based dosing","Pulse oximeter"],workflow:["Paediatric assessment triangle","Weight-based medication check"]},{id:"nicu",name:"Neonatal Intensive Care Unit",status:"planned",purpose:"Newborn stabilisation and thermoregulation.",equipment:["Radiant warmer","Neopuff","Neonatal monitor"],workflow:["Newborn assessment","Thermoregulation","Feeding plan"]},{id:"obgyn",name:"Obstetrics and Gynecology",status:"planned",purpose:"Antenatal, intrapartum and postpartum care.",equipment:["CTG monitor","Delivery set","Blood products"],workflow:["Antenatal assessment","Labour monitoring","Postpartum haemorrhage drill"]},{id:"or",name:"Operating Room",status:"planned",purpose:"Surgical safety and aseptic technique.",equipment:["Anaesthetic machine","Diathermy","Instrument counts"],workflow:["WHO surgical safety checklist","Positioning","Counts"]},{id:"pacu",name:"Post-Anesthesia Care Unit",status:"planned",purpose:"Airway and recovery monitoring after anaesthesia.",equipment:["Monitor","Suction","Oxygen"],workflow:["Airway assessment","Aldrete scoring","Pain and nausea control"]},{id:"recovery",name:"Recovery Room",status:"planned",purpose:"Short-stay post-procedure recovery.",equipment:["Monitor","Oxygen","Suction"],workflow:["Observation schedule","Escalation criteria"]},{id:"isolation",name:"Isolation and Infection Control Unit",status:"planned",purpose:"Transmission-based precautions.",equipment:["PPE station","Antimicrobial supplies"],workflow:["Precaution selection","Donning and doffing","Waste handling"]},{id:"dialysis",name:"Dialysis Unit",status:"planned",purpose:"Renal replacement therapy nursing.",equipment:["Dialysis machine","Vascular access","Fluid balance chart"],workflow:["Pre-dialysis assessment","Intradialytic monitoring","Post-dialysis review"]},{id:"cath-lab",name:"Cardiac Catheterization Unit",status:"planned",purpose:"Invasive cardiac procedures and post-procedure care.",equipment:["Angiography system","Pressure bag","Closure device"],workflow:["Consent and checklist","Access-site checks","Radial band care"]},{id:"opd",name:"Outpatient Department",status:"planned",purpose:"Clinic assessment and chronic disease follow-up.",equipment:["Sphygmomanometer","Scales","ECG"],workflow:["Clinic intake","Consultation support","Health education"]},{id:"rehab",name:"Rehabilitation Unit",status:"planned",purpose:"Mobility, function and falls prevention.",equipment:["Walking aids","Transfer belt","Goniometer"],workflow:["Functional assessment","Mobility plan","Falls risk review"]},{id:"ltc",name:"Long-Term Care",status:"planned",purpose:"Continence, pressure injury and end-of-life care.",equipment:["Pressure-relieving mattress","Hoist","PEG supplies"],workflow:["Care rounds","Pressure injury prevention","Family meeting"]},{id:"community",name:"Community and Home Healthcare",status:"planned",purpose:"Care in the home and community setting.",equipment:["Home BP kit","Medication box","Wound kit"],workflow:["Home safety check","Medication reconciliation","Referral"]}],V=[{id:"er-sepsis-pneumonia",department:"er",title:"Breathless and confused: pneumonia with sepsis",difficulty:"Core",minutes:15,status:"implemented",patient:{name:"Mr. Hassan A.",age:68,sex:"male",weightKg:70,presentation:"Brought in by family with three days of fever, productive cough and worsening breathlessness. Confused since this morning.",history:["Type 2 diabetes","Hypertension","Ex-smoker"],allergies:["No known drug allergy (verify with the patient)"],medications:["Metformin 1 g twice daily","Amlodipine 5 mg daily"],profile:{age:68,weightKg:70,sex:"male",hr:104,rr:24,temp:38.7,spo2:91,vol:.95,svr:.95,compliance:.86,shunt:.22,infection:.55,sepsisDrive:.42,lactate:2.1,consciousness:.82,painScore:3,glucose:9.4}},briefing:"Your patient has a suspected community-acquired pneumonia and is showing signs of sepsis. Assess him properly, start the treatment he needs, document what you find, and hand over clearly.",objectives:["Perform a structured A-E assessment and recognise hypoxaemia and hypoperfusion.","Auscultate the chest and identify the abnormal breath sounds.","Establish IV access and start a fluid bolus for sepsis-induced hypoperfusion.","Start oxygen to a target saturation of 94-98%.","Give antibiotics within one hour and check allergy status first.","Document findings, the ECG event if any, and hand over with SBAR."],references:["Surviving Sepsis Campaign 2021 (Evans et al.) - fluid resuscitation, antibiotics within one hour for septic shock, lactate measurement.","Sepsis-3 definitions (Singer et al., JAMA 2016) - qSOFA: respiratory rate >= 22, altered mentation, systolic BP <= 100.","BTS/SIGN and NICE guidance on oxygen: target 94-98% for most acutely unwell adults; 88-92% for those at risk of hypercapnic respiratory failure.","Clinical examination findings are teaching approximations and require clinician review."],script:[{at:200,note:"Sepsis drive increases: vasodilation and capillary leak worsen."},{at:420,note:"If untreated, hypoperfusion deepens and consciousness falls further."}],expected:[{id:"monitor",label:"Attach the cardiac monitor and pulse oximeter",domain:"assessment",weight:2},{id:"abcde",label:"Complete a structured A-E assessment",domain:"assessment",weight:3},{id:"auscultation",label:"Auscultate the chest at the correct sites",domain:"assessment",weight:3},{id:"oxygen",label:"Start oxygen to a target of 94-98%",domain:"intervention",weight:4,critical:!0},{id:"iv-access",label:"Establish IV access",domain:"intervention",weight:3},{id:"fluid",label:"Give a crystalloid bolus for hypoperfusion",domain:"intervention",weight:4,critical:!0},{id:"allergy",label:"Check allergy status before giving an antibiotic",domain:"safety",weight:3,critical:!0},{id:"antibiotic",label:"Give the prescribed antibiotic within one hour",domain:"intervention",weight:4},{id:"reassess",label:"Reassess the patient after interventions",domain:"reasoning",weight:3},{id:"vitals-doc",label:"Record the measured vital signs",domain:"documentation",weight:2},{id:"note",label:"Write a nursing note",domain:"documentation",weight:3},{id:"sbar",label:"Hand over using SBAR",domain:"communication",weight:3}]},{id:"er-asthma",department:"er",title:"Acute severe asthma in a young adult",difficulty:"Core",minutes:12,status:"implemented",patient:{name:"Ms. Nour S.",age:24,sex:"female",weightKg:62,presentation:"Wheeze and breathlessness that started after a cold and has not responded to her inhaler. Speaking in short phrases.",history:["Asthma since childhood","One previous hospital admission"],allergies:["No known drug allergy (verify with the patient)"],medications:["Salbutamol inhaler as needed","Beclometasone inhaler twice daily"],profile:{age:24,weightKg:62,sex:"female",hr:118,rr:28,temp:37.1,vol:1,svr:.62,compliance:.62,airwayResistance:2.4,shunt:.32,infection:0,sepsisDrive:.02,lactate:1.4,consciousness:.95,painScore:2}},briefing:"A young woman with acute severe asthma. She is working hard to breathe. Assess her, treat the bronchospasm and hypoxia, and document what you did.",objectives:["Recognise increased work of breathing and hypoxaemia.","Auscultate and identify widespread wheeze.","Start oxygen and nebulised bronchodilator therapy.","Reassess after treatment and recognise a silent chest as deterioration."],references:["GINA 2024 asthma strategy report - acute severe asthma: oxygen to 93-95%, repeated inhaled SABA, systemic corticosteroids.","BTS/SIGN asthma guideline - severity assessment and response to treatment.","Teaching approximation; requires clinician review."],script:[{at:300,note:"If no bronchodilator has been given, fatigue develops: rate falls and the chest becomes quiet."}],expected:[{id:"monitor",label:"Attach the monitor and pulse oximeter",domain:"assessment",weight:2},{id:"auscultation",label:"Auscultate the chest and identify wheeze",domain:"assessment",weight:3},{id:"oxygen",label:"Start oxygen to a target of 93-95%",domain:"intervention",weight:4,critical:!0},{id:"nebuliser",label:"Give a nebulised bronchodilator",domain:"intervention",weight:4,critical:!0},{id:"reassess",label:"Reassess work of breathing after treatment",domain:"reasoning",weight:3},{id:"note",label:"Write a nursing note",domain:"documentation",weight:3},{id:"sbar",label:"Hand over using SBAR",domain:"communication",weight:2}]}];function ie(n){return V.find(e=>e.id===n)||V[0]}function Y(n){return D.find(e=>e.id===n)||D[0]}var oe=[{id:"general",label:"General appearance",techniques:["inspect"]},{id:"head-eyes",label:"Eyes and pupils",techniques:["inspect"]},{id:"chest-r-upper",label:"Right upper chest",techniques:["inspect","palpate","percuss","auscultate"],zone:"lung"},{id:"chest-r-mid",label:"Right mid chest",techniques:["inspect","palpate","percuss","auscultate"],zone:"lung"},{id:"chest-r-lower",label:"Right lower chest",techniques:["inspect","palpate","percuss","auscultate"],zone:"lung"},{id:"chest-l-upper",label:"Left upper chest",techniques:["inspect","palpate","percuss","auscultate"],zone:"lung"},{id:"chest-l-mid",label:"Left mid chest",techniques:["inspect","palpate","percuss","auscultate"],zone:"lung"},{id:"chest-l-lower",label:"Left lower chest",techniques:["inspect","palpate","percuss","auscultate"],zone:"lung"},{id:"heart-aortic",label:"Aortic area (right 2nd intercostal space)",techniques:["auscultate"],zone:"heart"},{id:"heart-pulmonic",label:"Pulmonic area (left 2nd intercostal space)",techniques:["auscultate"],zone:"heart"},{id:"heart-tricuspid",label:"Tricuspid area (left 4th intercostal space)",techniques:["auscultate"],zone:"heart"},{id:"heart-mitral",label:"Mitral area (apex, 5th intercostal space)",techniques:["auscultate"],zone:"heart"},{id:"abdomen",label:"Abdomen",techniques:["inspect","auscultate","palpate"]},{id:"skin",label:"Skin and perfusion",techniques:["inspect","palpate"]},{id:"legs",label:"Legs and ankles",techniques:["inspect","palpate"]}];function E(n){return oe.find(e=>e.id===n)||oe[0]}var H=(n,e="")=>`${n}${e}`;function re(n){let e=n.p,t=n.scenarioId||"",a={};for(let o of["chest-r-upper","chest-r-mid","chest-r-lower","chest-l-upper","chest-l-mid","chest-l-lower"])a[o]={crackles:0,wheeze:0,dull:0,airEntry:1};if(t==="er-sepsis-pneumonia"){let o=c(e.infection,0,1);a["chest-r-lower"].crackles=.5+.5*o,a["chest-r-lower"].dull=.4+.5*o,a["chest-r-lower"].airEntry=c(1-.45*o,.4,1),a["chest-r-mid"].crackles=.25*o,a["chest-r-mid"].airEntry=c(1-.15*o,.6,1)}if(t==="er-asthma"){let o=c(1-e.compliance,0,1);for(let r of Object.keys(a))a[r].wheeze=c(.4+o,0,1),a[r].airEntry=c(1-.5*o,.35,1);if(e.flags.silentChest)for(let r of Object.keys(a))a[r].wheeze=0,a[r].airEntry=.12}let i=c((94-n.v.spo2)/20,0,.4);for(let o of Object.keys(a))a[o].airEntry=c(a[o].airEntry-i*.3,.05,1);return a}function Ve(n,e){let t=re(n)[e],a=n.p,i=[],o={type:"normal",rate:a.rr,intensity:t.airEntry};return a.flags.silentChest?(i.push("Very quiet: air entry is barely audible."),o.type="silent"):t.wheeze>.45?(i.push("Widespread expiratory wheeze."),o.type="wheeze",o.intensity=t.wheeze):t.crackles>.35?(i.push("Fine inspiratory crackles."),o.type="crackles",o.intensity=t.crackles):i.push("Vesicular breath sounds, clear."),t.airEntry<.7&&!a.flags.silentChest&&i.push("Air entry is reduced compared with the other side."),n.v.rr>26&&i.push("Respiratory rate is high and the patient is using accessory muscles."),{text:i.join(" "),sound:o}}function He(n,e){return re(n)[e].dull>.4?{text:"Dull to percussion over this area.",tone:"abnormal"}:{text:"Resonant to percussion.",tone:"normal"}}function Ge(n,e){let t=n.p,a=Math.round(t.hr);return t.rhythm==="af"?{text:`Irregularly irregular heart sounds at about ${a}/min. No clear S1 variability is audible at this site.`,sound:{type:"heart",rate:a,rhythm:"irregular"}}:{text:`${a>100?"Fast but regular":"Regular"} S1 and S2 at about ${a}/min. No added sounds or murmur heard here.`,sound:{type:"heart",rate:a,rhythm:"regular"}}}function _(n,e,t){let a=n.v,i=n.p,o=E(e);if(!o.techniques.includes(t))return{ok:!1,text:`${t} is not a valid technique for ${o.label.toLowerCase()}.`,tone:"error"};switch(e){case"general":return{ok:!0,tone:a.consciousness<.8?"abnormal":"normal",text:`Patient is ${a.avpu==="A"?"alert":a.avpu==="V"?"responding to voice":a.avpu==="P"?"responding to pain":"unresponsive"}, ${a.workOfBreathing>.5?"clearly working to breathe":"breathing comfortably"}. Skin is ${a.capRefill>3?"cool and mottled":"warm"}, capillary refill ${H(a.capRefill," s")}. ${i.painScore>=4?`Reports pain ${i.painScore}/10.`:"Denies significant pain."}`};case"head-eyes":{let r=a.consciousness<.5?"Pupils equal, sluggish to light.":"Pupils equal and reactive to light.";return{ok:!0,tone:a.consciousness<.8?"abnormal":"normal",text:`${r} GCS ${a.gcs} (${a.avpu}). Blood glucose ${H(a.glucose," mmol/L")}.`}}case"abdomen":return t==="auscultate"?{ok:!0,tone:"normal",text:"Bowel sounds present in all four quadrants.",sound:{type:"bowel"}}:t==="palpate"?{ok:!0,tone:"normal",text:"Soft, non-tender, no guarding or rebound. No organomegaly."}:{ok:!0,tone:"normal",text:"Abdomen flat, moves with respiration, no distension or scars."};case"skin":return{ok:!0,tone:a.capRefill>3?"abnormal":"normal",text:`Capillary refill ${H(a.capRefill," s")}. Skin ${a.capRefill>3?"cool peripherally, mottled":"warm and well perfused"}. Temperature ${H(a.temp," C")}. ${a.temp>38.2?"Flushed and sweating.":"No diaphoresis."}`};case"legs":return{ok:!0,tone:"normal",text:"No peripheral oedema. Calves soft and non-tender. Peripheral pulses palpable."};default:break}if(o.zone==="lung"){if(t==="auscultate"){let r=Ve(n,e);return{ok:!0,tone:r.text.includes("clear")?"normal":"abnormal",text:r.text,sound:r.sound}}return t==="percuss"?{ok:!0,...He(n,e)}:t==="palpate"?{ok:!0,tone:"normal",text:n.v.rr>26?"Chest expansion reduced on the right, with increased effort.":"Chest expansion symmetrical, no crepitus or tenderness."}:{ok:!0,tone:"normal",text:"No scars, no visible accessory muscle use at rest."}}if(o.zone==="heart"){let r=Ge(n,e);return{ok:!0,tone:"normal",text:r.text,sound:r.sound}}return{ok:!0,tone:"normal",text:"No abnormality detected."}}var ce=[{id:"gloves",label:"Clean gloves"},{id:"chlorhexidine",label:"Chlorhexidine 2% skin prep"},{id:"cannula-20",label:"IV cannula 20G"},{id:"tourniquet",label:"Tourniquet"},{id:"dressing",label:"Sterile transparent dressing"},{id:"flush",label:"Sodium chloride 0.9% flush"},{id:"stethoscope",label:"Stethoscope"},{id:"thermometer",label:"Thermometer"}],x=(n,e=!0,t={})=>({ok:!0,feedback:n,advance:e,data:t}),w=(n,e={})=>({ok:!1,feedback:n,advance:!1,data:e}),C={auscultation:{id:"auscultation",label:"Chest auscultation",intent:"Listen to heart and lung sounds at anatomically correct sites.",steps:[{id:"tool",prompt:"Pick the tool you need from the tray.",kind:"choose",options:["stethoscope","thermometer","glucometer","bp-cuff"],accept:n=>n==="stethoscope"?x("Stethoscope in hand."):w("That is not the instrument for auscultation. Choose the stethoscope.")},{id:"chestpiece",prompt:"Choose the chest piece.",kind:"choose",options:["diaphragm","bell"],accept:n=>n==="diaphragm"||n==="bell"?x(n==="diaphragm"?"Diaphragm selected: best for breath sounds and most heart sounds.":"Bell selected: best for low-pitched sounds such as mitral stenosis. Lung sounds will be muffled."):w("Choose either the diaphragm or the bell.")},{id:"place",prompt:"Place the chest piece on the patient. Tap a listening site.",kind:"site",options:["chest-r-upper","chest-r-mid","chest-r-lower","chest-l-upper","chest-l-mid","chest-l-lower","heart-aortic","heart-pulmonic","heart-tricuspid","heart-mitral","abdomen"],accept:(n,e)=>{if(n==="abdomen")return w("That is the abdomen, not a chest listening site. Move the chest piece to the chest.");let t=e.data.sitesHeard||[];if(t.includes(n))return w("You have already listened at that site. Move to a different one to compare.");let a={...e.data,sitesHeard:[...t,n]},i=a.sitesHeard.length>=2;return{ok:!0,feedback:i?`Listened at ${a.sitesHeard.length} sites. You have enough to record a finding.`:"Sound heard. Listen at one more site so you can compare.",advance:i,data:a}}},{id:"record",prompt:"Record what you heard.",kind:"choose",options:["record-finding","skip"],accept:n=>n==="record-finding"?x("Finding recorded in the assessment.",!0,{recorded:!0}):w("A finding you do not record cannot be acted on or handed over.")}]},"iv-cannulation":{id:"iv-cannulation",label:"Peripheral IV cannulation",intent:"Insert a peripheral cannula with correct identification, asepsis and technique.",steps:[{id:"identify",prompt:"Identify the patient before you start.",kind:"choose",options:["check-id-band","ask-name","skip"],accept:n=>n==="check-id-band"?x("Identity confirmed against the ID band and the request."):n==="ask-name"?x("Name confirmed verbally. Also check the ID band when one is present.",!0,{partial:!0}):w("Patient identification cannot be skipped. Check the ID band.",{skipped:!0})},{id:"hand-hygiene",prompt:"Clean your hands.",kind:"action",accept:()=>x("Hands cleaned before the procedure.")},{id:"gather",prompt:"Gather the supplies you need.",kind:"multi",options:["gloves","chlorhexidine","cannula-20","tourniquet","dressing","flush"],accept:n=>{if(n.length<6){let e=["gloves","chlorhexidine","cannula-20","tourniquet","dressing","flush"].filter(t=>!n.includes(t));return w(`You are missing: ${e.join(", ")}.`)}return x("All supplies ready: gloves, skin prep, 20G cannula, tourniquet, dressing and flush.")}},{id:"gloves",prompt:"Put on the gloves.",kind:"action",accept:(n,e)=>(e.data.gather||[]).includes("gloves")?x("Gloves on."):w("No gloves: this breaks standard precautions.")},{id:"tourniquet",prompt:"Apply the tourniquet above the intended site.",kind:"choose",options:["forearm","upper-arm","wrist"],accept:n=>n==="forearm"||n==="upper-arm"?x("Tourniquet applied; veins distend."):w("A wrist tourniquet does not distend the forearm veins well. Move it proximally.")},{id:"site",prompt:"Palpate and choose a vein.",kind:"choose",options:["right-forearm-cephalic","right-hand-dorsum","right-wrist-radial","left-anticubital"],accept:n=>n==="right-wrist-radial"?w("That is the radial artery: do not cannulate an artery. Choose a vein."):n==="right-forearm-cephalic"?x("Cephalic vein in the right forearm: large, straight and suitable for a 20G cannula."):n==="left-anticubital"?x("Antecubital vein: acceptable, but restrict movement and watch for infiltration."):x("Hand vein: small and fragile. Acceptable if nothing better, but higher risk of failure.",!0,{fragile:!0})},{id:"cleanse",prompt:"Clean the skin with chlorhexidine and let it dry.",kind:"action",accept:()=>x("Skin cleaned and allowed to dry.")},{id:"insert",prompt:"Insert the cannula: set the angle, then advance until flashback.",kind:"insert",options:{angleRange:[10,35],idealAngle:[15,30],maxAdvance:3},accept:(n,e)=>{let t=Number(n.angle),a=Number(n.advance);return!Number.isFinite(t)||!Number.isFinite(a)?w("Set an insertion angle and advance the needle."):a<1?w("Advance the needle further: no flashback yet."):a>2.4?w("Advanced too far: the vein is likely through-and-through. Withdraw and start again.",{infiltrated:!0}):t<15||t>30?w("The angle is outside the usual 15-30 degrees for a superficial forearm vein."):e.data.site==="right-hand-dorsum"&&a>1.6?w("The small hand vein blew. Choose a larger vein.",{infiltrated:!0}):x("Flashback of dark blood: the cannula is in the vein.",!0,{flashback:!0})}},{id:"secure",prompt:"Release the tourniquet, connect the cap, secure and flush.",kind:"action",accept:()=>x("Tourniquet released, cannula secured with a sterile dressing and flushed without resistance.")},{id:"document",prompt:"Document the procedure.",kind:"action",accept:()=>x("Cannulation documented: site, gauge, date, time and your name.",!0,{documented:!0})}]},oxygen:{id:"oxygen",label:"Oxygen therapy",intent:"Choose a delivery device and flow that reaches the target saturation.",steps:[{id:"device",prompt:"Choose the delivery device.",kind:"choose",options:["nasal","mask","rebreather","venturi"],accept:n=>n?x(n==="nasal"?"Nasal cannula: comfortable, 1-6 L/min, low to moderate FiO2.":n==="mask"?"Simple face mask: 5-10 L/min, moderate FiO2.":n==="rebreather"?"Non-rebreather: 10-15 L/min, high FiO2 for severe hypoxaemia.":"Venturi mask: fixed FiO2, useful when you need control."):w("Choose a device.")},{id:"flow",prompt:"Set the flow rate.",kind:"range",options:{min:1,max:15},accept:(n,e)=>{let t=Number(n),a=e.data.device;if(!Number.isFinite(t))return w("Set a flow rate.");let i={nasal:[1,6],mask:[5,10],rebreather:[10,15],venturi:[4,15]},[o,r]=i[a]||[1,15];return t<o||t>r?w(`For this device the flow should be ${o}-${r} L/min.`):x(`Flow set to ${t} L/min.`,!0,{flow:t})}},{id:"apply",prompt:"Apply the device to the patient and check the saturation response.",kind:"action",accept:()=>x("Device applied. Watch the saturation over the next few minutes: it will not correct instantly.",!0,{applied:!0})}]},nebuliser:{id:"nebuliser",label:"Nebulised bronchodilator",intent:"Deliver a nebulised beta-2 agonist safely.",steps:[{id:"dose",prompt:"Select the dose.",kind:"choose",options:["salbutamol-2.5mg","salbutamol-5mg","saline-only"],accept:n=>n==="salbutamol-5mg"?x("Salbutamol 5 mg nebulised: appropriate for acute severe asthma."):n==="salbutamol-2.5mg"?x("Salbutamol 2.5 mg: a smaller dose; reassess sooner.",!0,{partial:!0}):w("Saline alone will not treat bronchospasm.")},{id:"setup",prompt:"Assemble the nebuliser chamber and mask, and set the gas flow.",kind:"range",options:{min:4,max:10},accept:n=>{let e=Number(n);return e>=6&&e<=8?x(`Nebuliser running at ${e} L/min: fine mist visible.`,!0,{flow:e}):w("A driving flow of 6-8 L/min produces a usable mist.")}},{id:"deliver",prompt:"Apply the mask and let the patient breathe the mist.",kind:"action",accept:()=>x("Nebuliser delivered with the patient sitting upright.",!0,{delivered:!0})}]}};function le(n){let e=C[n];return e?{id:n,label:e.label,stepIndex:0,done:!1,data:{},history:[],errors:[]}:null}function de(n){let e=C[n.id];return e&&e.steps[n.stepIndex]||null}function ue(n,e){let t=C[n.id],a=t.steps[n.stepIndex];if(!a)return{ok:!1,feedback:"The procedure is already complete.",proc:n,finished:!0};let i=a.accept(e,n),o=[...n.history,{step:a.id,choice:e,ok:i.ok,feedback:i.feedback,t:Date.now()}],r={...n.data,[a.id]:e,...i.data||{}},u=n.stepIndex,m=n.done;i.ok&&i.advance&&(u=n.stepIndex+1,u>=t.steps.length&&(u=t.steps.length-1,m=!0));let b=i.ok?n.errors:[...n.errors,{step:a.id,feedback:i.feedback}];return{ok:i.ok,feedback:i.feedback,proc:{...n,stepIndex:u,data:r,history:o,errors:b,done:m},finished:m}}var G=class{constructor(e){this.scenario=e,this.entries=[],this.vitals=[],this.mar=[],this.notes=[],this.ecgEvents=[],this.sbar=null,this.seq=0}add({simTime:e,source:t,kind:a,text:i,meta:o={}}){this.seq+=1;let r={id:`e${this.seq}`,simTime:Math.round(e),wall:new Date().toISOString(),source:t,kind:a,text:i,meta:o};return this.entries.push(r),r}recordVitals(e,t,a="trainee"){let i={simTime:Math.round(e),...t};return this.vitals.push(i),this.add({simTime:e,source:a,kind:"observation",text:`Vital signs recorded: HR ${t.hr}, BP ${t.sbp}/${t.dbp}, RR ${t.rr}, SpO2 ${t.spo2}%, temp ${t.temp} C.`,meta:i}),i}recordAssessment(e,t,a){this.add({simTime:e,source:"trainee",kind:"assessment",text:`${t}: ${a}`})}recordIntervention(e,t,a={}){this.add({simTime:e,source:"trainee",kind:"intervention",text:t,meta:a})}recordMedication(e,{name:t,dose:a,route:i,time:o}){let r={simTime:Math.round(e),name:t,dose:a,route:i,givenAt:o||new Date().toISOString()};return this.mar.push(r),this.add({simTime:e,source:"trainee",kind:"medication",text:`${t} ${a} ${i} given.`,meta:r}),r}recordEcg(e,t){let a={simTime:Math.round(e),label:t.label,hr:t.hr,interpretation:t.interpretation||"",note:t.note||""};return this.ecgEvents.push(a),this.add({simTime:e,source:"trainee",kind:"ecg",text:`ECG strip captured and recorded as "${a.interpretation||a.label}"${a.note?` - ${a.note}`:""}.`,meta:a}),a}writeNote(e,t){let a={simTime:Math.round(e),...t,writtenAt:new Date().toISOString()};return this.notes.push(a),this.add({simTime:e,source:"trainee",kind:"note",text:`Nursing note written: ${t.summary||"(no summary)"}`,meta:a}),a}writeSbar(e,t){return this.sbar={simTime:Math.round(e),...t,writtenAt:new Date().toISOString()},this.add({simTime:e,source:"trainee",kind:"handover",text:"SBAR handover completed.",meta:this.sbar}),this.sbar}hasKind(e,t){return this.entries.some(a=>a.kind===e&&(!t||a.source===t))}firstTime(e,t,a){let i=this.entries.find(o=>o.kind===e&&(!t||o.source===t)&&(!a||a(o)));return i?i.simTime:null}toText(){let e=[];e.push(`CLINICAL RECORD - ${this.scenario.patient.name} - ${this.scenario.title}`),e.push("");for(let t of this.entries)e.push(`[${I(t.simTime)}] (${t.source}) ${t.text}`);return this.sbar&&(e.push(""),e.push("SBAR HANDOVER"),e.push(`Situation: ${this.sbar.situation}`),e.push(`Background: ${this.sbar.background}`),e.push(`Assessment: ${this.sbar.assessment}`),e.push(`Recommendation: ${this.sbar.recommendation}`)),e.join(`
+`)}};function I(n){let e=Math.max(0,Math.round(n)),t=Math.floor(e/60),a=e%60;return`${String(t).padStart(2,"0")}:${String(a).padStart(2,"0")}`}var pe=(n,e)=>e===0?0:Math.round(n/e*100);function he({scenario:n,state:e,record:t,procedures:a}){let i=[],o={};for(let l of a)o[l.id]=l;let r=t.firstTime("intervention","trainee",l=>/oxygen|Applied (nasal|simple|non-rebreather|Venturi)/i.test(l.text)),u=t.firstTime("medication","trainee",l=>/antibiotic|ceftriaxone|amoxicillin|piperacillin/i.test(l.text)),m=t.entries.find(l=>/allerg/i.test(l.text)&&l.kind!=="medication"),b=t.entries.find(l=>l.source==="system"&&/below 92/i.test(l.text)),h=t.firstTime("intervention","trainee",l=>/Infused .*mL/i.test(l.text)),d={monitor:()=>{let l=e.p.monitor,g=[l.ecg,l.spo2,l.nibp].filter(Boolean).length;return g===3?{status:"met",explanation:"ECG, SpO2 and NIBP were attached, so the patient was continuously observed."}:{status:g>0?"partial":"missed",explanation:g>0?"Only part of the monitoring was attached. Continuous observation needs ECG, SpO2 and a BP cuff.":"The patient was never put on the monitor, so changes could not be seen as they happened."}},abcde:()=>{let l=t.entries.filter(g=>g.kind==="assessment");return l.length>=3?{status:"met",explanation:`You examined ${l.length} areas and recorded the findings.`}:{status:l.length?"partial":"missed",explanation:l.length?"Some examination was done, but not a structured A-E assessment covering airway, breathing, circulation, disability and exposure.":"No structured assessment was recorded."}},auscultation:()=>{let l=o.auscultation;return!l||!l.done?{status:"missed",explanation:"The chest was never auscultated, so the crackles that explain the hypoxaemia were missed."}:{status:"met",explanation:"You auscultated at more than one site and recorded the finding, which is how the chest source was identified."}},oxygen:()=>{if(!r)return{status:"missed",explanation:"No oxygen was started despite hypoxaemia."};let l=e.v.spo2;return l>=94?{status:"met",explanation:`Oxygen was started and the saturation recovered to ${l}%.`}:{status:"partial",explanation:`Oxygen was started but the saturation stayed at ${l}%, below the 94-98% target for this patient.`}},"iv-access":()=>{let l=o["iv-cannulation"];return!l||!l.data.flashback?{status:"missed",explanation:"No IV access was obtained, so fluids and IV antibiotics could not be given."}:{status:"met",explanation:"A peripheral cannula was sited with flashback and secured."}},fluid:()=>h?{status:"met",explanation:"A crystalloid bolus was given for sepsis-induced hypoperfusion."}:{status:"missed",explanation:"No fluid bolus was given. In sepsis with hypoperfusion, fluid resuscitation is part of the first hour."},allergy:()=>m?u!==null&&m.simTime>u?{status:"missed",explanation:"Allergy status was checked after the antibiotic was given, which is the wrong order.",critical:!0}:{status:"met",explanation:"Allergy status was confirmed before the antibiotic."}:{status:"missed",explanation:"Allergy status was never checked before medication.",critical:!0},antibiotic:()=>u?u<=60?{status:"met",explanation:`Antibiotic given at ${u} s, inside the first hour.`}:{status:"partial",explanation:`Antibiotic given at ${u} s, later than the first hour.`}:{status:"missed",explanation:"No antibiotic was given. In sepsis, antibiotics belong in the first hour."},reassess:()=>{let l=t.entries.find(y=>y.kind==="intervention"||y.kind==="medication");return l?t.vitals.some(y=>y.simTime>l.simTime)?{status:"met",explanation:"Vital signs were measured again after the interventions, which is how you judge whether they worked."}:{status:"missed",explanation:"The patient was not reassessed after treatment, so the response is unknown."}:{status:"missed",explanation:"Nothing was done, so there was nothing to reassess."}},"vitals-doc":()=>t.vitals.length?{status:"met",explanation:`${t.vitals.length} set(s) of vital signs recorded.`}:{status:"missed",explanation:"No vital signs were recorded in the chart."},note:()=>t.notes.filter(g=>(g.summary||"").trim().length>20).length?{status:"met",explanation:"A nursing note was written."}:{status:"missed",explanation:"No usable nursing note was written."},sbar:()=>{let l=t.sbar;if(!l)return{status:"missed",explanation:"No SBAR handover was written."};let g=["situation","background","assessment","recommendation"].filter(y=>(l[y]||"").trim().length>3).length;return g===4?{status:"met",explanation:"A complete SBAR handover was written."}:{status:"partial",explanation:`Only ${g} of the 4 SBAR sections were completed.`}},nebuliser:()=>{let l=o.nebuliser;return l&&l.done?{status:"met",explanation:"A nebulised bronchodilator was delivered."}:{status:"missed",explanation:"No bronchodilator was given, so the bronchospasm was not treated."}}};for(let l of n.expected){let g=d[l.id],y=g?g():{status:"missed",explanation:"Not evaluated."},R=y.status==="met"?l.weight:y.status==="partial"?l.weight/2:0;i.push({id:l.id,label:l.label,domain:l.domain,status:y.status,points:R,max:l.weight,explanation:y.explanation,critical:!!(y.critical||l.critical&&y.status!=="met")})}let f=[];b&&(r===null||r-b.simTime>180)&&f.push({id:"hypoxia-delay",label:"Hypoxaemia left untreated",explanation:r===null?"The saturation fell below 92% and no oxygen was ever applied.":`The saturation fell below 92% and oxygen was started ${Math.round(r-b.simTime)} s later.`,reference:"BTS guideline for oxygen use in adults in healthcare settings (2017)."});for(let l of a)for(let g of l.errors)/identif|glove|artery|through-and-through/i.test(g.feedback)&&f.push({id:`${l.id}-${g.step}`,label:`${l.label}: ${g.step}`,explanation:g.feedback,reference:"Standard precautions and safe patient identification (WHO)."});let v={assessment:"Assessment",intervention:"Intervention",safety:"Safety",reasoning:"Clinical reasoning",documentation:"Documentation",communication:"Communication"},$={};for(let l of Object.keys(v)){let g=i.filter(y=>y.domain===l);g.length&&($[l]={label:v[l],score:pe(g.reduce((y,R)=>y+R.points,0),g.reduce((y,R)=>y+R.max,0))})}let M=i.reduce((l,g)=>l+g.points,0),L=i.reduce((l,g)=>l+g.max,0),A=pe(M,L),F=[...i.filter(l=>l.critical),...f];return{score:A,band:A>=85?"Competent":A>=65?"Developing":"Needs practice",domains:$,items:i,safety:f,critical:F,narrative:Oe({score:A,items:i,safety:f}),disclaimer:"Educational feedback only. It scores the actions and timing defined for this scenario and is not a validated competency assessment, a diagnosis or clinical advice."}}function Oe({score:n,items:e,safety:t}){let a=e.filter(r=>r.status==="missed"),i=e.filter(r=>r.status==="partial"),o=[];return o.push(n>=85?"You completed most of the priority actions for this patient.":n>=65?"You covered the core of the scenario but left gaps that would matter at the bedside.":"Several priority actions were missed. Read the explanations below before repeating the scenario."),t.length&&o.push(`Patient safety concerns: ${t.map(r=>r.label).join("; ")}.`),a.length&&o.push(`Not done: ${a.map(r=>r.label.toLowerCase()).join(", ")}.`),i.length&&o.push(`Partly done: ${i.map(r=>r.label.toLowerCase()).join(", ")}.`),o.push("Repeat the scenario and aim to close the gaps above."),o.join(" ")}var O=class{constructor(){this.ctx=null,this.master=null,this.nodes=[],this.muted=!1}init(){if(this.ctx)return this.ctx;let e=window.AudioContext||window.webkitAudioContext;return e?(this.ctx=new e,this.master=this.ctx.createGain(),this.master.gain.value=.35,this.master.connect(this.ctx.destination),this.ctx):null}setMuted(e){this.muted=e,this.master&&(this.master.gain.value=e?0:.35)}noiseBuffer(e=1){let t=Math.floor(this.ctx.sampleRate*e),a=this.ctx.createBuffer(1,t,this.ctx.sampleRate),i=a.getChannelData(0);for(let o=0;o<t;o+=1)i[o]=Math.random()*2-1;return a}stopAll(){for(let e of this.nodes)try{e.stop?e.stop():e.disconnect()}catch{}this.nodes=[]}thump(e,t=62,a=.9){let i=this.ctx.currentTime+e,o=this.ctx.createOscillator(),r=this.ctx.createGain(),u=this.ctx.createBiquadFilter();u.type="lowpass",u.frequency.value=180,o.type="sine",o.frequency.setValueAtTime(t,i),o.frequency.exponentialRampToValueAtTime(t*.6,i+.11),r.gain.setValueAtTime(1e-4,i),r.gain.exponentialRampToValueAtTime(a,i+.012),r.gain.exponentialRampToValueAtTime(1e-4,i+.16),o.connect(u).connect(r).connect(this.master),o.start(i),o.stop(i+.2),this.nodes.push(o)}playHeart(e,t=!1,a=6){if(!this.init())return;this.stopAll();let i=60/Math.max(30,Math.min(200,e)),o=.1;for(;o<a;){this.thump(o,64,.85),this.thump(o+.3,78,.55);let r=t?i*(.55+Math.random()*.9):i;o+=r}}playLung(e,t,a=1,i=6){if(!this.init())return;this.stopAll();let o=60/Math.max(6,Math.min(50,t)),r=this.noiseBuffer(1),u=.05,m=0;for(;u<i;){let b=this.ctx.createBufferSource();b.buffer=r,b.loop=!0;let h=this.ctx.createBiquadFilter(),d=this.ctx.createGain(),f=this.ctx.currentTime+u,v=o*.42;if(e==="wheeze")h.type="bandpass",h.frequency.value=380+120*Math.sin(m),h.Q.value=12,d.gain.setValueAtTime(1e-4,f),d.gain.exponentialRampToValueAtTime(.5*a,f+.08),d.gain.exponentialRampToValueAtTime(1e-4,f+v);else if(e==="crackles"){h.type="highpass",h.frequency.value=900,d.gain.setValueAtTime(1e-4,f);for(let $=0;$<4;$+=1){let M=f+.06*$;d.gain.exponentialRampToValueAtTime(.45*a,M+.01),d.gain.exponentialRampToValueAtTime(1e-4,M+.05)}}else e==="silent"?(h.type="lowpass",h.frequency.value=300,d.gain.setValueAtTime(1e-4,f),d.gain.exponentialRampToValueAtTime(.05,f+.1),d.gain.exponentialRampToValueAtTime(1e-4,f+v)):(h.type="lowpass",h.frequency.value=520,d.gain.setValueAtTime(1e-4,f),d.gain.exponentialRampToValueAtTime(.22*a,f+.12),d.gain.exponentialRampToValueAtTime(1e-4,f+v));b.connect(h).connect(d).connect(this.master),b.start(f),b.stop(f+v+.05),this.nodes.push(b),u+=o,m+=1}}alarm(e="spo2",t=3){if(!this.init())return;let a=e==="spo2"?880:e==="hr"?660:520,i=0;for(;i<t;){let o=this.ctx.currentTime+i,r=this.ctx.createOscillator(),u=this.ctx.createGain();r.type="square",r.frequency.value=a,u.gain.setValueAtTime(1e-4,o),u.gain.exponentialRampToValueAtTime(.16,o+.01),u.gain.exponentialRampToValueAtTime(1e-4,o+.12),r.connect(u).connect(this.master),r.start(o),r.stop(o+.15),this.nodes.push(r),i+=.45}}playBowel(e=4){if(!this.init())return;this.stopAll();let t=this.noiseBuffer(1);for(let a=.2;a<e;a+=1.1+Math.random()){let i=this.ctx.createBufferSource();i.buffer=t;let o=this.ctx.createBiquadFilter();o.type="lowpass",o.frequency.value=260;let r=this.ctx.createGain(),u=this.ctx.currentTime+a;r.gain.setValueAtTime(1e-4,u),r.gain.exponentialRampToValueAtTime(.18,u+.05),r.gain.exponentialRampToValueAtTime(1e-4,u+.35),i.connect(o).connect(r).connect(this.master),i.start(u),i.stop(u+.4),this.nodes.push(i)}}};function me(n,e,t={}){let a=n.getContext("2d"),i=Math.min(2,window.devicePixelRatio||1),o=n.clientWidth||340,r=n.clientHeight||130;(n.width!==Math.round(o*i)||n.height!==Math.round(r*i))&&(n.width=Math.round(o*i),n.height=Math.round(r*i)),a.setTransform(i,0,0,i,0,0),a.clearRect(0,0,o,r),a.fillStyle="#0b1220",a.fillRect(0,0,o,r);let u=o/(t.seconds||6)/25;a.strokeStyle="rgba(255,90,90,0.10)",a.lineWidth=1;for(let d=0;d<o;d+=u)a.beginPath(),a.moveTo(d,0),a.lineTo(d,r),a.stroke();for(let d=0;d<r;d+=u)a.beginPath(),a.moveTo(0,d),a.lineTo(o,d),a.stroke();a.strokeStyle="rgba(255,90,90,0.22)";for(let d=0;d<o;d+=u*5)a.beginPath(),a.moveTo(d,0),a.lineTo(d,r),a.stroke();for(let d=0;d<r;d+=u*5)a.beginPath(),a.moveTo(0,d),a.lineTo(o,d),a.stroke();if(!e||!e.length)return;let m=u*10,b=r*.62;a.strokeStyle=t.frozen?"#7dd3fc":"#22d3a6",a.lineWidth=1.8,a.beginPath();let h=e.length;for(let d=0;d<h;d+=1){let f=d/(h-1)*o,v=b-e[d]*m;d===0?a.moveTo(f,v):a.lineTo(f,v)}a.stroke(),t.frozen&&(a.fillStyle="rgba(125,211,252,0.16)",a.fillRect(0,0,o,22),a.fillStyle="#bae6fd",a.font="600 12px system-ui, sans-serif",a.fillText("DISPLAY FROZEN - patient still evolving",8,15))}var Fe=[{id:"chest-r-upper",label:"R upper",x:34,y:26,w:20,h:13},{id:"chest-r-mid",label:"R mid",x:34,y:39,w:20,h:13},{id:"chest-r-lower",label:"R lower",x:34,y:52,w:20,h:13},{id:"chest-l-upper",label:"L upper",x:46,y:26,w:20,h:13},{id:"chest-l-mid",label:"L mid",x:46,y:39,w:20,h:13},{id:"chest-l-lower",label:"L lower",x:46,y:52,w:20,h:13},{id:"heart-aortic",label:"Aortic",x:47,y:27,w:6,h:6,heart:!0},{id:"heart-pulmonic",label:"Pulmonic",x:53,y:27,w:6,h:6,heart:!0},{id:"heart-tricuspid",label:"Tricuspid",x:47,y:35,w:6,h:6,heart:!0},{id:"heart-mitral",label:"Mitral",x:55,y:39,w:6,h:6,heart:!0},{id:"abdomen",label:"Abdomen",x:36,y:66,w:28,h:16},{id:"legs",label:"Legs",x:38,y:86,w:24,h:10},{id:"head-eyes",label:"Eyes",x:45,y:6,w:10,h:8},{id:"skin",label:"Skin",x:24,y:30,w:7,h:24},{id:"general",label:"General",x:68,y:30,w:8,h:24}];function K(n,e={}){return`<svg viewBox="0 0 100 100" class="bodymap" preserveAspectRatio="xMidYMid meet" aria-label="Patient body map">
+    <defs>
+      <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#d9b39a"/><stop offset="100%" stop-color="#c39a80"/>
+      </linearGradient>
+    </defs>
+    <g class="bm-body">
+      <ellipse cx="50" cy="10" rx="9" ry="10" fill="url(#skinGrad)"/>
+      <path d="M41 20 L59 20 L66 26 L68 56 L62 82 L56 82 L52 58 L48 58 L44 82 L38 82 L32 56 L34 26 Z" fill="url(#skinGrad)"/>
+      <rect x="26" y="28" width="8" height="30" rx="4" fill="url(#skinGrad)"/>
+      <rect x="66" y="28" width="8" height="30" rx="4" fill="url(#skinGrad)"/>
+      <path d="M40 84 h8 v14 h-8 z" fill="url(#skinGrad)"/>
+      <path d="M52 84 h8 v14 h-8 z" fill="url(#skinGrad)"/>
+      <path d="M50 30 q-8 6 -8 14 q0 10 8 14 q8 -4 8 -14 q0 -8 -8 -14" fill="#b5544f" opacity="0.35"/>
+    </g>
+    ${Fe.map(a=>{let i=a.id===n?" is-active":"",o=a.heart?" is-heart":"",r=e.showLabels&&!a.heart?`<text x="${a.x+a.w/2}" y="${a.y+a.h/2+2}" class="bm-label" text-anchor="middle">${a.label}</text>`:"";return`<g class="bm-hot${i}${o}" data-site="${a.id}" tabindex="0" role="button" aria-label="${a.label}">
+      <rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" rx="2.5"></rect>${r}</g>`}).join("")}
+  </svg>`}function Z(n,e){let t=(u,m,b,h="")=>`<div class="vs ${h}"><span class="vs-l">${u}</span><span class="vs-v">${m}</span><span class="vs-u">${b}</span></div>`,a=n.spo2<90?"crit":n.spo2<94?"warn":"",i=n.hr>120||n.hr<50?"crit":n.hr>100?"warn":"",o=n.sbp<90?"crit":n.sbp<100?"warn":"",r=n.rr>28?"crit":n.rr>22?"warn":"";return`
+    ${e.ecg?t("HR",n.hr,"bpm",i):t("HR","--","bpm","off")}
+    ${e.spo2?t("SpO2",n.spo2,"%",a):t("SpO2","--","%","off")}
+    ${e.nibp?t("BP",`${n.sbp}/${n.dbp}`,"mmHg",o):t("BP","--","mmHg","off")}
+    ${t("RR",n.rr,"/min",r)}
+    ${t("Temp",n.temp,"C",n.temp>38.2?"warn":"")}
+    ${t("AVPU",n.avpu,"",n.avpu==="A"?"":"warn")}
+  `}function k(n,e,t="info"){let a=document.createElement("div");a.className=`toast toast-${t}`,a.textContent=e,n.appendChild(a),setTimeout(()=>a.classList.add("toast-out"),3200),setTimeout(()=>a.remove(),3800)}var ze=200,fe=.25,s={screen:"select",tab:"patient",scenario:null,engine:null,ecg:null,audio:new O,record:null,running:!1,speed:1,frozen:!1,procedureRuns:[],activeProcId:null,examTechnique:"auscultate",findings:[],ivAccess:!1,allergiesChecked:!1,flags:{hypoxiaLogged:!1,lowGcsLogged:!1},scriptDone:[],lastVitals:null,raf:0,timer:0},p=(n,e=document)=>e.querySelector(n),J=()=>p("#app");function q(){s.screen==="select"?je():s.screen==="sim"?We():lt()}function je(){let n=V.map(t=>{let a=Y(t.department);return`<button class="card scenario-card" data-act="start" data-id="${t.id}">
+      <div class="sc-top"><span class="pill">${a.name}</span><span class="pill pill-dim">${t.difficulty}</span></div>
+      <h3>${t.title}</h3>
+      <p>${t.patient.name}, ${t.patient.age} - ${t.patient.presentation}</p>
+      <span class="sc-go">Start scenario</span>
+    </button>`}).join(""),e=D.map(t=>`<li class="${t.status==="implemented"?"dept-on":"dept-off"}"><strong>${t.name}</strong><span>${t.status==="implemented"?"Playable now":"Planned"}</span></li>`).join("");J().innerHTML=`
+    <header class="topbar">
+      <div>
+        <h1>NurseVerse Clinical Simulation</h1>
+        <p class="sub">Independent hospital training environment - Emergency Department stage</p>
+      </div>
+    </header>
+    <main class="screen">
+      <section class="panel">
+        <h2>Choose a patient</h2>
+        <div class="cards">${n}</div>
+      </section>
+      <section class="panel">
+        <h2>Hospital departments</h2>
+        <p class="muted">One shared patient engine powers every department. This build ships the Emergency Department; the other seventeen are declared in the department registry and are not playable yet.</p>
+        <ul class="dept-list">${e}</ul>
+      </section>
+      <section class="panel warn-panel">
+        <h2>Educational use only</h2>
+        <p>This is a training simulation. It is not a medical device, it does not give clinical advice, and its physiology is a deliberately simplified teaching model. Clinical content needs review by a qualified clinician before it is used for assessment.</p>
+      </section>
+    </main>`}function We(){let n=s.scenario,e=Y(n.department);J().innerHTML=`
+    <header class="topbar sim-top">
+      <div class="tb-left">
+        <button class="icon-btn" data-act="exit" aria-label="Leave scenario">&#8592;</button>
+        <div>
+          <h1>${n.patient.name} - ${n.patient.age}${n.patient.sex==="male"?"M":"F"}</h1>
+          <p class="sub">${e.name} - ${n.title}</p>
+        </div>
+      </div>
+      <div class="tb-right">
+        <span class="clock" id="clock">00:00</span>
+        <button class="icon-btn" id="btn-pause" data-act="pause" aria-label="Pause">${s.running?"II":">"}</button>
+        <button class="icon-btn" data-act="speed" aria-label="Speed">${s.speed}x</button>
+        <button class="icon-btn" data-act="mute" aria-label="Sound">${s.audio.muted?"muted":"sound"}</button>
+      </div>
+    </header>
+    <main class="screen" id="screen-body">
+      <section class="tabpane" data-pane="patient"></section>
+      <section class="tabpane" data-pane="monitor"></section>
+      <section class="tabpane" data-pane="procedures"></section>
+      <section class="tabpane" data-pane="chart"></section>
+    </main>
+    <nav class="tabbar">
+      <button data-act="tab" data-tab="patient">Patient</button>
+      <button data-act="tab" data-tab="monitor">Monitor</button>
+      <button data-act="tab" data-tab="procedures">Care</button>
+      <button data-act="tab" data-tab="chart">Record</button>
+    </nav>
+    <div id="modal-host"></div>
+    <div id="toast-host"></div>`,Ue(),Q(),Ye(),ee(),xe(s.tab)}function xe(n){s.tab=n,document.querySelectorAll(".tabpane").forEach(e=>{e.classList.toggle("is-on",e.dataset.pane===n)}),document.querySelectorAll(".tabbar button").forEach(e=>{e.classList.toggle("is-on",e.dataset.tab===n)}),n==="monitor"&&we()}function Ue(){let n=s.scenario,e=n.patient,t=p('[data-pane="patient"]');t&&(t.innerHTML=`
+    <section class="panel">
+      <h2>Handover</h2>
+      <p>${n.briefing}</p>
+      <dl class="facts">
+        <div><dt>Presenting</dt><dd>${e.presentation}</dd></div>
+        <div><dt>History</dt><dd>${e.history.join(", ")}</dd></div>
+        <div><dt>Allergies</dt><dd id="allergy-line">${e.allergies.join(", ")}</dd></div>
+        <div><dt>Medications</dt><dd>${e.medications.join(", ")}</dd></div>
+      </dl>
+      <button class="btn btn-line" data-act="check-id">Check ID band and allergy status</button>
+    </section>
+    <section class="panel">
+      <h2>Examination</h2>
+      <div class="seg" role="group" aria-label="Technique">
+        ${["inspect","palpate","percuss","auscultate"].map(a=>`<button data-act="technique" data-t="${a}" class="${s.examTechnique===a?"is-on":""}">${a}</button>`).join("")}
+      </div>
+      <p class="muted">Choose a technique, then tap a region of the patient.</p>
+      <div class="bodymap-wrap" id="bodymap">${K(null,{showLabels:!0})}</div>
+      <div id="exam-result" class="exam-result"></div>
+      <div id="finding-list" class="finding-list"></div>
+    </section>`)}function Q(){let n=p('[data-pane="monitor"]');if(!n)return;let e=s.engine.p.monitor;if(!e.ecg&&!e.spo2&&!e.nibp){n.innerHTML=`
+      <section class="panel">
+        <h2>Monitoring is not attached</h2>
+        <p class="muted">Attach each piece of monitoring to see the patient's numbers. A monitor you have not attached cannot show you anything.</p>
+        <div class="btn-col">
+          <button class="btn" data-act="attach" data-dev="ecg">Attach ECG leads</button>
+          <button class="btn" data-act="attach" data-dev="spo2">Attach SpO2 probe</button>
+          <button class="btn" data-act="attach" data-dev="nibp">Attach NIBP cuff</button>
+          <button class="btn btn-line" data-act="attach" data-dev="all">Attach all monitoring</button>
+        </div>
+      </section>`;return}n.innerHTML=`
+    <section class="panel monitor-panel">
+      <div class="mon-head">
+        <span class="rhythm" id="rhythm">--</span>
+        <span class="mon-state" id="mon-state"></span>
+      </div>
+      <canvas id="ecg" class="ecg" height="130"></canvas>
+      <div class="mon-controls">
+        <button class="btn btn-sm ${s.frozen?"btn-ghost":""}" data-act="freeze">${s.frozen?"Resume live":"Freeze"}</button>
+        <button class="btn btn-sm" data-act="capture">Capture ECG</button>
+      </div>
+      <div class="vitals" id="vitals">${Z(s.engine.v,e)}</div>
+      <div class="btn-row">
+        <button class="btn btn-sm" data-act="record-vitals">Record vital signs</button>
+        <button class="btn btn-sm btn-line" data-act="attach-more">Attach remaining</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Other observations</h2>
+      <div class="obs-grid" id="obs-grid"></div>
+    </section>`,X()}function X(){let n=s.engine.v,e=s.engine.p.monitor,t=p("#vitals");t&&(t.innerHTML=Z(n,e));let a=p("#rhythm");a&&(a.textContent=s.ecg.rhythmLabel());let i=p("#mon-state");if(i){let r=[];e.spo2&&n.spo2<90&&r.push("SpO2 low"),e.ecg&&(n.hr>130||n.hr<50)&&r.push("HR alarm"),e.nibp&&n.sbp<90&&r.push("BP low"),i.textContent=r.join(" - "),i.classList.toggle("is-alarm",r.length>0)}let o=p("#obs-grid");o&&(o.innerHTML=`
+      <div class="obs"><span>Consciousness</span><strong>AVPU ${n.avpu} - GCS ${n.gcs}</strong></div>
+      <div class="obs"><span>Capillary refill</span><strong>${n.capRefill} s</strong></div>
+      <div class="obs"><span>Urine output</span><strong>${n.urineRate} mL/kg/h</strong></div>
+      <div class="obs"><span>Work of breathing</span><strong>${Math.round(n.workOfBreathing*100)}%</strong></div>
+      <div class="obs"><span>Lactate (lab)</span><strong>${n.lactate} mmol/L</strong></div>
+      <div class="obs"><span>Glucose</span><strong>${n.glucose} mmol/L</strong></div>`)}function Ye(){let n=p('[data-pane="procedures"]');if(!n)return;let e=["auscultation","iv-cannulation","oxygen"].concat(s.scenario.id==="er-asthma"?["nebuliser"]:[]).map(a=>{let i=s.procedureRuns.find(r=>r.id===a),o=i?i.done?"Completed":`Step ${i.stepIndex+1} of ${C[a].steps.length}`:"Not started";return`<button class="card proc-card" data-act="proc" data-id="${a}">
+        <strong>${C[a].label}</strong>
+        <span class="muted">${C[a].intent}</span>
+        <span class="pill ${i&&i.done?"pill-ok":""}">${o}</span>
+      </button>`}).join(""),t=`
+    <button class="btn btn-line" data-act="intervention" data-kind="fluid">Fluid bolus 500 mL</button>
+    <button class="btn btn-line" data-act="intervention" data-kind="antibiotic">Give antibiotic</button>
+    <button class="btn btn-line" data-act="intervention" data-kind="position">Sit the patient upright</button>
+    <button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>`;n.innerHTML=`
+    <section class="panel">
+      <h2>Procedures</h2>
+      <p class="muted">Each procedure is performed step by step. Nothing is recorded as done until you do it.</p>
+      <div class="cards">${e}</div>
+    </section>
+    <section class="panel">
+      <h2>Clinical actions</h2>
+      <div class="btn-col">${t}</div>
+      <p class="muted" id="iv-state">${s.ivAccess?"IV access: in place.":"IV access: not established."}</p>
+    </section>
+    <section class="panel">
+      <h2>Finish</h2>
+      <button class="btn btn-danger" data-act="end">End scenario and evaluate</button>
+    </section>`}function ee(){let n=p('[data-pane="chart"]');if(!n)return;let e=s.record,t=e.entries.slice().reverse().map(r=>`<li class="tl tl-${r.source}"><span class="tl-t">${I(r.simTime)}</span><span class="tl-b">${ye(r.text)}</span><span class="tl-s">${r.source}</span></li>`).join(""),a=e.vitals.slice().reverse().map(r=>`<tr><td>${I(r.simTime)}</td><td>${r.hr}</td><td>${r.sbp}/${r.dbp}</td><td>${r.rr}</td><td>${r.spo2}</td><td>${r.temp}</td></tr>`).join(""),i=e.ecgEvents.map(r=>`<li>${I(r.simTime)} - ${ye(r.interpretation||r.label)}</li>`).join("");n.innerHTML=`
+    <section class="panel">
+      <h2>Nursing note</h2>
+      <label class="lbl" for="note-summary">What you found, what you did, and how the patient responded</label>
+      <textarea id="note-summary" rows="4" placeholder="Example: Hypoxic and tachycardic on arrival. Started 4 L nasal oxygen, sited 20G cannula in right forearm, 500 mL crystalloid running..."></textarea>
+      <button class="btn" data-act="save-note">Save nursing note</button>
+    </section>
+    <section class="panel">
+      <h2>SBAR handover</h2>
+      <label class="lbl">Situation<textarea id="sbar-s" rows="2"></textarea></label>
+      <label class="lbl">Background<textarea id="sbar-b" rows="2"></textarea></label>
+      <label class="lbl">Assessment<textarea id="sbar-a" rows="2"></textarea></label>
+      <label class="lbl">Recommendation<textarea id="sbar-r" rows="2"></textarea></label>
+      <button class="btn" data-act="save-sbar">Save handover</button>
+    </section>
+    <section class="panel">
+      <h2>Vital signs chart</h2>
+      ${e.vitals.length?`<table class="vtable"><thead><tr><th>Time</th><th>HR</th><th>BP</th><th>RR</th><th>SpO2</th><th>Temp</th></tr></thead><tbody>${a}</tbody></table>`:'<p class="muted">No vital signs recorded yet.</p>'}
+    </section>
+    <section class="panel">
+      <h2>ECG events</h2>
+      ${i?`<ul class="plain">${i}</ul>`:'<p class="muted">No ECG strips captured.</p>'}
+    </section>
+    <section class="panel">
+      <h2>Clinical timeline</h2>
+      <ul class="timeline">${t||'<li class="muted">Nothing recorded yet.</li>'}</ul>
+    </section>`;let o=p("#note-summary");if(o&&e.notes.length&&(o.value=e.notes[e.notes.length-1].summary||""),e.sbar)for(let r of["situation","background","assessment","recommendation"]){let u=p(`#sbar-${r[0]}`);u&&(u.value=e.sbar[r]||"")}}function ge(n){let e=ie(n);s.scenario=e,s.engine=ne({...e.patient.profile},be(n)),s.engine.scenarioId=n,s.ecg=new B(s.engine,be(n)+11),s.record=new G(e),s.procedureRuns=[],s.activeProcId=null,s.findings=[],s.ivAccess=!1,s.allergiesChecked=!1,s.flags={hypoxiaLogged:!1,lowGcsLogged:!1},s.scriptDone=[],s.frozen=!1,s.running=!0,s.speed=1,s.screen="sim",s.tab="patient",s.record.add({simTime:0,source:"system",kind:"event",text:`Patient arrived in the Emergency Department: ${e.patient.presentation}`}),q(),_e()}function be(n){let e=2166136261;for(let t=0;t<n.length;t+=1)e^=n.charCodeAt(t),e=Math.imul(e,16777619);return e>>>0}function _e(){clearInterval(s.timer),s.timer=setInterval(()=>{if(!s.running||s.screen!=="sim")return;let n=s.engine;se(n,fe*s.speed),s.ecg.advance(fe*s.speed),Ke(),Ze();let e=p("#clock");e&&(e.textContent=I(n.p.t)),X()},ze)}function Ke(){let n=s.engine.p.t;s.scenario.script.forEach((e,t)=>{if(!(s.scriptDone.includes(t)||n<e.at)){if(s.scriptDone.push(t),s.scenario.id==="er-asthma"){!s.procedureRuns.some(i=>i.id==="nebuliser"&&i.done)&&e.at>=300&&(s.engine.p.flags.silentChest=!0,s.engine.p.flags.fatigue=!0,s.engine.p.compliance=Math.min(s.engine.p.compliance,.45),s.engine.p.shunt=Math.min(.35,s.engine.p.shunt+.08),S(s.engine,"system","deterioration","Respiratory effort is falling and the chest is quieter."),s.record.add({simTime:n,source:"system",kind:"event",text:"The chest has become quiet and the patient is tiring. This is a deterioration, not an improvement."}),k(p("#toast-host"),"The patient is tiring. Reassess now.","bad"));return}s.scenario.id==="er-sepsis-pneumonia"&&(s.engine.p.sepsisDrive=Math.min(1,s.engine.p.sepsisDrive+.06),s.engine.p.infection=Math.min(1,s.engine.p.infection+.05),s.record.add({simTime:n,source:"system",kind:"event",text:e.note}))}})}function Ze(){let n=s.engine.v;!s.flags.hypoxiaLogged&&n.spo2<92&&(s.flags.hypoxiaLogged=!0,s.record.add({simTime:s.engine.p.t,source:"system",kind:"event",text:`SpO2 fell below 92% (${n.spo2}%).`}),k(p("#toast-host"),`SpO2 ${n.spo2}% - hypoxia`,"warn")),!s.flags.lowGcsLogged&&n.gcs<=13&&(s.flags.lowGcsLogged=!0,s.record.add({simTime:s.engine.p.t,source:"system",kind:"event",text:`Consciousness has fallen: AVPU ${n.avpu}, GCS ${n.gcs}.`}),k(p("#toast-host"),`Consciousness falling (GCS ${n.gcs})`,"warn"))}function we(){cancelAnimationFrame(s.raf);let n=()=>{let e=p("#ecg");e&&s.screen==="sim"&&me(e,s.ecg.strip(),{frozen:s.frozen,seconds:6}),s.raf=requestAnimationFrame(n)};s.raf=requestAnimationFrame(n)}function Je(n){let e=s.procedureRuns.find(t=>t.id===n);e||(e=le(n),s.procedureRuns.push(e)),s.activeProcId=n,ke()}function ke(){let n=p("#modal-host"),e=s.procedureRuns.find(o=>o.id===s.activeProcId);if(!n||!e)return;let t=C[e.id];if(e.done){n.innerHTML=`<div class="modal-back"><div class="modal">
+      <h2>${t.label}</h2>
+      <p class="ok-line">Procedure complete.</p>
+      ${e.errors.length?`<p class="warn-line">${e.errors.length} step(s) needed correction along the way.</p>`:""}
+      <button class="btn" data-act="close-modal">Close</button>
+    </div></div>`;return}let a=de(e),i=Qe(e,a);n.innerHTML=`<div class="modal-back"><div class="modal">
+    <div class="modal-head"><h2>${t.label}</h2><button class="icon-btn" data-act="close-modal" aria-label="Close">x</button></div>
+    <p class="muted">Step ${e.stepIndex+1} of ${t.steps.length}</p>
+    <p class="prompt">${a.prompt}</p>
+    ${i}
+    <div id="proc-feedback" class="proc-feedback"></div>
+  </div></div>`,et(e,a)}function Qe(n,e){switch(e.kind){case"choose":return`<div class="btn-col">${e.options.map(t=>`<button class="btn btn-line" data-proc-choice="${t}">${Xe(t)}</button>`).join("")}</div>`;case"multi":return`<div class="btn-col">${e.options.map(t=>`<label class="chk"><input type="checkbox" value="${t}"> ${ce.find(a=>a.id===t)?.label||t}</label>`).join("")}</div><button class="btn" data-proc-multi>Confirm selection</button>`;case"action":return'<button class="btn" data-proc-action>Perform this step</button>';case"range":return`<input type="range" id="proc-range" min="${e.options.min}" max="${e.options.max}" value="${Math.round((e.options.min+e.options.max)/2)}" class="range">
+        <div class="range-val"><span id="range-val">${Math.round((e.options.min+e.options.max)/2)}</span> L/min</div>
+        <button class="btn" data-proc-range>Confirm flow</button>`;case"site":return`<div class="bodymap-wrap modal-map">${K(null,{showLabels:!1})}</div>
+        <p class="muted">Tap a listening site on the chest.</p>`;case"insert":return`<label class="lbl">Insertion angle: <strong id="angle-val">20</strong> degrees
+        <input type="range" id="proc-angle" min="5" max="45" value="20" class="range"></label>
+        <button class="btn btn-hold" id="btn-advance" data-hold="advance">Press and hold to advance</button>
+        <div class="range-val">Advanced: <span id="advance-val">0</span></div>
+        <button class="btn" data-proc-insert>Confirm insertion</button>`;default:return""}}function Xe(n){return n.replace(/-/g," ").replace(/\b\w/g,e=>e.toUpperCase()).replace("Mg","mg").replace("Salbutamol 5mg","Salbutamol 5 mg")}function et(n,e){let t=p("#modal-host"),a=p("#proc-feedback",t),i=h=>{let d=ue(n,h),f=s.procedureRuns.findIndex(v=>v.id===n.id);if(s.procedureRuns[f]=d.proc,d.ok){tt(d.proc,e,h),d.finished&&nt(d.proc),ke();let v=p("#proc-feedback");v&&(v.textContent=d.feedback,v.className="proc-feedback ok")}else{let v=p("#proc-feedback");v&&(v.textContent=d.feedback,v.className="proc-feedback bad")}};t.querySelectorAll("[data-proc-choice]").forEach(h=>{h.addEventListener("click",()=>i(h.dataset.procChoice))});let o=t.querySelector("[data-proc-multi]");o&&o.addEventListener("click",()=>{let h=[...t.querySelectorAll("input[type=checkbox]:checked")].map(d=>d.value);i(h)});let r=t.querySelector("[data-proc-action]");r&&r.addEventListener("click",()=>i(!0));let u=t.querySelector("[data-proc-range]");if(u){let h=p("#proc-range"),d=p("#range-val");h.addEventListener("input",()=>{d.textContent=h.value}),u.addEventListener("click",()=>i(Number(h.value)))}let m=p("#proc-angle");m&&m.addEventListener("input",()=>{p("#angle-val").textContent=m.value});let b=t.querySelector("[data-hold]");if(b){let h=0,d=null,f=p("#advance-val"),v=L=>{L.preventDefault(),clearInterval(d),d=setInterval(()=>{if(h=Math.min(4,h+.12),f&&(f.textContent=h.toFixed(1)),h>.9&&h<1.4){let A=p("#proc-feedback");A&&(A.textContent="Flashback of dark blood in the chamber.",A.className="proc-feedback ok")}},90)},$=()=>clearInterval(d);b.addEventListener("pointerdown",v),b.addEventListener("pointerup",$),b.addEventListener("pointerleave",$),t.querySelector("[data-proc-insert]").addEventListener("click",()=>{$(),i({angle:Number(m.value),advance:h})})}t.querySelectorAll(".bm-hot").forEach(h=>{h.addEventListener("click",()=>i(h.dataset.site))})}function tt(n,e,t){if(n.id==="iv-cannulation"&&e.id==="identify"&&t==="check-id-band"&&(s.allergiesChecked=!0,s.record.add({simTime:s.engine.p.t,source:"trainee",kind:"observation",text:`Patient identified against the ID band. Allergy status checked: ${s.scenario.patient.allergies.join("; ")}.`})),n.id==="oxygen"&&e.id==="apply"){let a=n.data.flow||4,i=P(s.engine,{type:"oxygen",device:n.data.device,flow:a});s.record.recordIntervention(s.engine.p.t,i.message)}n.id==="nebuliser"&&e.id==="deliver"&&(s.engine.p.compliance=Math.min(1.2,s.engine.p.compliance+.22),s.engine.p.hr=Math.max(80,s.engine.p.hr-12),S(s.engine,"trainee","medication","Nebulised salbutamol delivered"),s.record.recordMedication(s.engine.p.t,{name:"Salbutamol",dose:n.data.dose==="salbutamol-2.5mg"?"2.5 mg":"5 mg",route:"nebulised"}))}function nt(n){if(n.id==="iv-cannulation"&&n.data.flashback&&(s.ivAccess=!0,s.record.recordIntervention(s.engine.p.t,"Peripheral IV cannula sited in the right forearm (20G) and secured.")),n.id==="auscultation"&&n.data.recorded){let e=(n.data.sitesHeard||[]).map(a=>E(a).label).join(", "),t=(n.data.sitesHeard||[]).map(a=>{let i=_(s.engine,a,"auscultate");return`${E(a).label}: ${i.text}`}).join(" ");s.record.recordAssessment(s.engine.p.t,"Auscultation",`${t}`),s.findings.push({site:e,text:t,t:s.engine.p.t}),k(p("#toast-host"),"Auscultation finding recorded","ok")}}document.addEventListener("click",n=>{let e=n.target.closest("[data-act]");if(!e)return;let t=e.dataset.act;t==="start"?ge(e.dataset.id):t==="tab"?xe(e.dataset.tab):t==="technique"?(s.examTechnique=e.dataset.t,document.querySelectorAll('[data-act="technique"]').forEach(a=>a.classList.toggle("is-on",a.dataset.t===s.examTechnique))):t==="attach"?ve(e.dataset.dev):t==="attach-more"?ve("all"):t==="freeze"?(s.frozen=!s.frozen,Q()):t==="capture"?st():t==="record-vitals"?at():t==="check-id"?(s.allergiesChecked=!0,s.record.add({simTime:s.engine.p.t,source:"trainee",kind:"observation",text:`ID band checked. Allergy status: ${s.scenario.patient.allergies.join("; ")}.`}),k(p("#toast-host"),"Identity and allergy status recorded","ok")):t==="proc"?Je(e.dataset.id):t==="close-modal"?(p("#modal-host").innerHTML="",s.activeProcId=null):t==="intervention"?it(e.dataset.kind):t==="save-note"?ot():t==="save-sbar"?rt():t==="end"?ct():t==="pause"?(s.running=!s.running,e.textContent=s.running?"II":">"):t==="speed"?(s.speed=s.speed===1?2:s.speed===2?4:1,e.textContent=`${s.speed}x`):t==="mute"?(s.audio.init(),s.audio.setMuted(!s.audio.muted),e.textContent=s.audio.muted?"muted":"sound"):t==="exit"?(clearInterval(s.timer),cancelAnimationFrame(s.raf),s.screen="select",q()):t==="again"?ge(s.scenario.id):t==="back-select"&&(s.screen="select",q())});document.addEventListener("click",n=>{let e=n.target.closest("#bodymap .bm-hot");if(!e||!s.engine)return;let t=e.dataset.site,a=s.examTechnique,i=_(s.engine,t,a),o=p("#exam-result");o&&(o.className=`exam-result ${i.tone==="abnormal"?"is-abnormal":i.tone==="error"?"is-error":""}`,o.innerHTML=`<strong>${E(t).label} - ${a}</strong><p>${i.text}</p>`,i.ok&&(s.record.recordAssessment(s.engine.p.t,`${E(t).label} (${a})`,i.text),i.sound&&(s.audio.init(),i.sound.type==="heart"?s.audio.playHeart(i.sound.rate,i.sound.rhythm==="irregular",5):i.sound.type==="bowel"?s.audio.playBowel(4):s.audio.playLung(i.sound.type,s.engine.v.rr,i.sound.intensity??1,5))))});function ve(n){let e=s.engine.p.monitor,t=a=>{e[a]||(e[a]=!0,s.record.recordIntervention(s.engine.p.t,`Monitoring attached: ${a==="ecg"?"ECG leads":a==="spo2"?"SpO2 probe":"NIBP cuff"}.`))};n==="all"?["ecg","spo2","nibp"].forEach(t):t(n),Q(),we(),X()}function at(){let n=s.engine.v;s.record.recordVitals(s.engine.p.t,{hr:n.hr,sbp:n.sbp,dbp:n.dbp,rr:n.rr,spo2:n.spo2,temp:n.temp}),k(p("#toast-host"),"Vital signs recorded in the chart","ok")}function st(){let n=p("#modal-host"),e=["Sinus rhythm","Sinus tachycardia","Sinus bradycardia","Atrial fibrillation","SVT","Ventricular tachycardia","Ventricular fibrillation","Asystole"];n.innerHTML=`<div class="modal-back"><div class="modal">
+    <div class="modal-head"><h2>ECG event record</h2><button class="icon-btn" data-act="close-modal">x</button></div>
+    <p class="muted">Strip captured at ${I(s.engine.p.t)}. The patient keeps evolving while you document.</p>
+    <label class="lbl">Your interpretation
+      <select id="ecg-interp">${e.map(t=>`<option>${t}</option>`).join("")}</select>
+    </label>
+    <label class="lbl">Clinical note<textarea id="ecg-note" rows="2" placeholder="What did you see and what did you do?"></textarea></label>
+    <button class="btn" data-act="save-ecg">Save ECG event</button>
+  </div></div>`,p("#modal-host").querySelector('[data-act="save-ecg"]').addEventListener("click",()=>{let t=p("#ecg-interp").value,a=p("#ecg-note").value,i=s.ecg.capture({interpretation:t,note:a});s.record.recordEcg(s.engine.p.t,i),p("#modal-host").innerHTML="",k(p("#toast-host"),"ECG event saved to the record","ok")})}function it(n){if(n==="fluid"){if(!s.ivAccess){k(p("#toast-host"),"No IV access. Site a cannula first.","bad");return}let e=P(s.engine,{type:"fluid",ml:500});s.record.recordIntervention(s.engine.p.t,e.message),k(p("#toast-host"),"500 mL crystalloid running","ok");return}if(n==="antibiotic"){if(!s.allergiesChecked){if(!window.confirm("You have not checked the allergy status. Give the antibiotic anyway?"))return;s.record.add({simTime:s.engine.p.t,source:"trainee",kind:"event",text:"Antibiotic given without checking allergy status."})}s.ivAccess||k(p("#toast-host"),"No IV access. Give it IM or site a cannula first.","warn");let e=s.scenario.id==="er-asthma"?"Hydrocortisone":"Ceftriaxone",t=s.scenario.id==="er-asthma"?"100 mg":"2 g";P(s.engine,{type:"antibiotic"}),s.record.recordMedication(s.engine.p.t,{name:e,dose:t,route:s.ivAccess?"IV":"IM"}),k(p("#toast-host"),`${e} given`,"ok");return}if(n==="position"){let e=P(s.engine,{type:"position",position:"upright"});s.record.recordIntervention(s.engine.p.t,e.message),k(p("#toast-host"),"Patient sat upright","ok");return}if(n==="analgesia"){let e=P(s.engine,{type:"analgesia"});s.record.recordIntervention(s.engine.p.t,e.message),k(p("#toast-host"),"Analgesia given","ok")}}function ot(){let n=p("#note-summary").value.trim();if(n.length<5){k(p("#toast-host"),"Write the note first.","bad");return}s.record.writeNote(s.engine.p.t,{summary:n}),k(p("#toast-host"),"Nursing note saved","ok"),ee()}function rt(){let n={situation:p("#sbar-s").value.trim(),background:p("#sbar-b").value.trim(),assessment:p("#sbar-a").value.trim(),recommendation:p("#sbar-r").value.trim()};if(!n.situation||!n.recommendation){k(p("#toast-host"),"Situation and recommendation are the minimum for a handover.","bad");return}s.record.writeSbar(s.engine.p.t,n),k(p("#toast-host"),"Handover saved","ok"),ee()}function ct(){clearInterval(s.timer),cancelAnimationFrame(s.raf),s.running=!1;let n=he({scenario:s.scenario,state:s.engine,record:s.record,procedures:s.procedureRuns});s.result=n,s.screen="eval",q()}function lt(){let n=s.result,e=n.items.map(i=>`<li class="ev ev-${i.status}">
+      <div class="ev-top"><strong>${i.label}</strong><span class="ev-badge">${i.status}</span></div>
+      <p>${i.explanation}</p>
+    </li>`).join(""),t=Object.values(n.domains).map(i=>`<div class="dom"><span>${i.label}</span><div class="bar"><i style="width:${i.score}%"></i></div><b>${i.score}%</b></div>`).join(""),a=n.safety.length?n.safety.map(i=>`<li><strong>${i.label}</strong> - ${i.explanation}</li>`).join(""):"<li>No critical safety errors detected.</li>";J().innerHTML=`
+    <header class="topbar"><h1>Evaluation</h1></header>
+    <main class="screen">
+      <section class="panel score-panel">
+        <div class="score"><span>${n.score}%</span><small>${n.band}</small></div>
+        <p>${n.narrative}</p>
+      </section>
+      <section class="panel">
+        <h2>Domains</h2>
+        ${t}
+      </section>
+      <section class="panel">
+        <h2>Patient safety</h2>
+        <ul class="plain">${a}</ul>
+      </section>
+      <section class="panel">
+        <h2>Every action, explained</h2>
+        <ul class="evlist">${e}</ul>
+      </section>
+      <section class="panel">
+        <h2>References used for this scenario</h2>
+        <ul class="plain">${s.scenario.references.map(i=>`<li>${i}</li>`).join("")}</ul>
+        <p class="muted">${n.disclaimer}</p>
+      </section>
+      <section class="panel btn-row">
+        <button class="btn" data-act="again">Repeat this scenario</button>
+        <button class="btn btn-line" data-act="back-select">Choose another patient</button>
+      </section>
+    </main>`}function ye(n){return String(n).replace(/[&<>"']/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[e])}q();})();
+</script>
+  </body>
+</html>
