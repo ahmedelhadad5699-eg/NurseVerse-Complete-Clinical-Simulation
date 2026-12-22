@@ -6,22 +6,22 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=39';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=39';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=39';
-import { examine, siteById } from './findings.js?v=39';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=39';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=39';
-import { evaluate } from './evaluate.js?v=39';
-import { ClinicalAudio } from './audio.js?v=39';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=39';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=39';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=39';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=39';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=39';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=39';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=39';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=39';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=40';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=40';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=40';
+import { examine, siteById } from './findings.js?v=40';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=40';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=40';
+import { evaluate } from './evaluate.js?v=40';
+import { ClinicalAudio } from './audio.js?v=40';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=40';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=40';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=40';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=40';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=40';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=40';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=40';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=40';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -548,6 +548,7 @@ function renderCarePane() {
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'weight-dose') ? '<button class="btn btn-line" data-act="weight-dose">Check the dose against the weight</button>' : ''}
     ${app.scenario.problem === 'dialysis-hypotension' ? '<button class="btn btn-line" data-act="stop-uf">Stop the ultrafiltration and lay her flat</button>' : ''}
+    ${app.scenario.problem === 'apnoea' ? '<button class="btn btn-line" data-act="intervention" data-kind="stimulate">Stimulate her (rub her back)</button><button class="btn btn-line" data-act="intervention" data-kind="glucose-check">Check blood glucose</button><button class="btn btn-line" data-act="intervention" data-kind="warm">Keep her warm</button><button class="btn btn-line" data-act="intervention" data-kind="caffeine">Give caffeine citrate</button><button class="btn btn-line" data-act="intervention" data-kind="suction-neonate">Suction the airway</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'parent') ? '<button class="btn btn-line" data-act="explain-parent">Explain to the parent</button>' : ''}`;
 
   pane.innerHTML = `
@@ -707,6 +708,16 @@ function runScript() {
         logEvent(app.engine, 'system', 'deterioration', 'Respiratory effort is falling and the chest is quieter.');
         app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The chest has become quiet and the patient is tiring. This is a deterioration, not an improvement.' });
         toast($('#toast-host'), 'The patient is tiring. Reassess now.', 'bad');
+      }
+      return;
+    }
+    if (app.scenario.id === 'nicu-apnoea') {
+      const p = app.engine.p;
+      if (beat.apnoea && !p.flags.caffeine) {
+        p.apnoea = true;
+        logEvent(app.engine, 'system', 'deterioration', 'The chest has stopped moving.');
+        app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'Her chest has stopped moving and the saturation is falling. Look at her, not at the monitor.' });
+        toast($('#toast-host'), 'She has stopped breathing. Go to her.', 'bad');
       }
       return;
     }
@@ -1479,6 +1490,15 @@ function openEcgViewer(id) {
 }
 
 function doIntervention(kind) {
+  if (['stimulate', 'glucose-check', 'warm', 'caffeine', 'suction-neonate'].includes(kind) && BEDSIDE_EFFECTS[kind]) {
+    const res = applyBedsideEffect(app.engine, kind, {});
+    if (res) {
+      app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'intervention', text: res.record });
+      toast($('#toast-host'), res.message, kind === 'suction-neonate' ? 'bad' : 'ok');
+      renderCarePane();
+    }
+    return;
+  }
   if (kind === 'fluid') {
     if (!app.ivAccess) {
       toast($('#toast-host'), 'No IV access. Site a cannula first.', 'bad');
