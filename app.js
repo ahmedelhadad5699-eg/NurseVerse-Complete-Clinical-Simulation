@@ -154,6 +154,12 @@ function setTab(tab) {
   document.querySelectorAll('.tabbar button').forEach((b) => {
     b.classList.toggle('is-on', b.dataset.tab === tab);
   });
+  // Panes hold live data, so switching to one has to rebuild it. Without this
+  // the chart kept showing whatever it had at scenario start - an ECG saved a
+  // minute ago never appeared.
+  if (tab === 'chart') renderChartPane();
+  else if (tab === 'monitor') renderMonitorPane();
+  else if (tab === 'patient') renderPatientPane();
   if (tab === 'monitor' || tab === 'patient') startRaf();
 }
 
