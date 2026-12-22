@@ -172,6 +172,33 @@ export function evaluate({ scenario, state, record, procedures }) {
       if (seconds > 15) return { status: 'partial', explanation: `The secretions were cleared, but a ${seconds}-second pass is longer than the fifteen-second limit and cost the patient saturation.` };
       return { status: 'met', explanation: 'Suctioned for a stated indication, after pre-oxygenation, in a pass of fifteen seconds or less.' };
     },
+    precautions: () => {
+      const p = procById['ppe-doff'];
+      if (!p || !p.done) return { status: 'missed', explanation: 'The precautions were never worked out, so nothing said how this patient should be isolated.', critical: true };
+      return p.data.precaution === 'contact'
+        ? { status: 'met', explanation: 'Contact precautions were chosen, which is right for watery diarrhoea after antibiotics.' }
+        : { status: 'missed', explanation: `The wrong precautions were chosen (${p.data.precaution}). This organism spreads by touch and by spores on surfaces.`, critical: true };
+    },
+    'ppe-doff': () => {
+      const p = procById['ppe-doff'];
+      if (!p || !p.done) return { status: 'missed', explanation: 'The protective equipment was never taken off in a controlled way, so whatever was on it left the room with the nurse.', critical: true };
+      const d = p.data;
+      const wrong = [];
+      if (!d.glovesFirst) wrong.push('the gloves were not first');
+      if (!d.gownRolled) wrong.push('the gown was not rolled away from the body');
+      if (!d.binInside) wrong.push('the waste left the room in the hand');
+      if (!d.soap) wrong.push('alcohol gel was used instead of soap and water');
+      return wrong.length === 0
+        ? { status: 'met', explanation: 'Gloves first, hands washed, gown rolled away inside out, and soap and water at the door with the waste in the bin inside the room.' }
+        : { status: wrong.length > 1 ? 'missed' : 'partial', explanation: `Doffing went wrong: ${wrong.join('; ')}.`, critical: true };
+    },
+    'hand-hygiene': () => {
+      const soap = record.entries.find((x) => /soap and water/i.test(x.text));
+      const gel = record.entries.find((x) => /alcohol gel/i.test(x.text));
+      if (soap) return { status: 'met', explanation: 'Hands washed with soap and water, which is what removes C. difficile spores. Alcohol does not kill them.' };
+      if (gel) return { status: 'missed', explanation: 'Alcohol gel was used. It does not kill C. difficile spores; the hands have to be washed with soap and water.', critical: true };
+      return { status: 'missed', explanation: 'No hand hygiene was recorded at all.', critical: true };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
       return entry
