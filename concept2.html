@@ -27,8 +27,8 @@ html,body{margin:0;background:#02070c;color:var(--text);font-family:"Inter",syst
 .clock{font-variant-numeric:tabular-nums;font-size:.86rem;font-weight:650;color:var(--cyan)}
 
 /* patient stage */
-.stage{position:relative;height:300px;background:#060d15;overflow:hidden;border-bottom:1px solid var(--line-soft)}
-.photo{position:absolute;inset:0;background-image:url("https://images.pexels.com/photos/20897580/pexels-photo-20897580.jpeg?auto=compress&cs=tinysrgb&w=1200");background-size:620px auto;background-position:-150px -18px;background-repeat:no-repeat;filter:saturate(.9) contrast(1.04) brightness(.96)}
+.stage{position:relative;height:312px;background:#060d15;overflow:hidden;border-bottom:1px solid var(--line-soft)}
+.photo{position:absolute;inset:0;background-image:url("https://images.pexels.com/photos/20897580/pexels-photo-20897580.jpeg?auto=compress&cs=tinysrgb&w=1200");background-size:540px auto;background-position:-118px -4px;background-repeat:no-repeat;filter:saturate(.9) contrast(1.04) brightness(.96)}
 .stage::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 45% 30%,rgba(4,10,16,0) 40%,rgba(4,10,16,.55) 100%);pointer-events:none}
 
 /* instrument: stethoscope head placed on an intercostal space */
@@ -43,7 +43,7 @@ html,body{margin:0;background:#02070c;color:var(--text);font-family:"Inter",syst
 .placard{position:absolute;left:38%;top:calc(56% + 62px);transform:translateX(-50%);background:rgba(5,14,22,.88);border:1px solid rgba(25,211,230,.5);border-radius:6px;padding:.2rem .4rem;font-size:.6rem;letter-spacing:.3px;color:#bfeaf3;white-space:nowrap}
 
 /* magnifier / anatomy inset */
-.scope{position:absolute;right:.55rem;bottom:.55rem;width:104px;height:104px;border-radius:50%;overflow:hidden;border:2px solid rgba(25,211,230,.55);box-shadow:0 6px 18px rgba(0,0,0,.55),inset 0 0 18px rgba(0,0,0,.6);background:#0a1620}
+.scope{position:absolute;right:.5rem;bottom:3.6rem;width:112px;height:112px;border-radius:50%;overflow:hidden;border:2px solid rgba(25,211,230,.55);box-shadow:0 6px 18px rgba(0,0,0,.55),inset 0 0 18px rgba(0,0,0,.6);background:#0a1620}
 .scope .lab{position:absolute;left:0;right:0;bottom:0;background:rgba(5,14,22,.82);font-size:.5rem;letter-spacing:.6px;text-align:center;color:#9fd7e4;padding:.1rem 0;text-transform:uppercase}
 
 /* instrument tray */
@@ -82,7 +82,7 @@ canvas{width:100%;height:92px;display:block;border-radius:6px;background:#071018
 .tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:390px;display:grid;grid-template-columns:repeat(4,1fr);background:#060f17;border-top:1px solid var(--line)}
 .tabs div{text-align:center;font-size:.66rem;color:var(--muted);padding:.62rem .1rem;border-top:2px solid transparent}
 .tabs div.on{color:var(--cyan);border-top-color:var(--cyan)}
-.tag{position:absolute;left:.55rem;top:.55rem;font-size:.52rem;letter-spacing:.7px;text-transform:uppercase;color:#f0a92b;background:rgba(240,169,43,.12);border:1px solid rgba(240,169,43,.45);border-radius:4px;padding:.12rem .35rem}
+.tag{position:absolute;right:.55rem;top:.55rem;z-index:6;font-size:.52rem;letter-spacing:.7px;text-transform:uppercase;color:#f0a92b;background:rgba(240,169,43,.12);border:1px solid rgba(240,169,43,.45);border-radius:4px;padding:.12rem .35rem}
 </style>
 </head>
 <body>
@@ -104,7 +104,7 @@ canvas{width:100%;height:92px;display:block;border-radius:6px;background:#071018
     <span class="tag">Concept</span>
     <div class="photo"></div>
 
-    <div class="instrument">
+    <div class="instrument" style="left:36%;top:54%">
       <svg class="reticle" viewBox="0 0 118 118">
         <circle class="glow" cx="59" cy="59" r="44"/>
         <circle class="ring" cx="59" cy="59" r="30"/>
@@ -129,7 +129,7 @@ canvas{width:100%;height:92px;display:block;border-radius:6px;background:#071018
     <div class="placard">Diaphragm · 2nd intercostal space, left parasternal</div>
 
     <div class="scope">
-      <svg viewBox="0 0 104 104" width="104" height="104">
+      <svg viewBox="0 0 104 104" width="112" height="112">
         <rect width="104" height="104" fill="#0a1620"/>
         <g stroke="#3f6b7e" fill="none" stroke-width="1.4" opacity="0.9">
           <path d="M -4 34 q 52 -20 112 4"/>
