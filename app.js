@@ -737,9 +737,15 @@ function startRaf() {
 /* -------------------------------------------------------------- procedures */
 
 function openProcedure(id, opts = {}) {
-  let run = app.procedureRuns.find((p) => p.id === id);
+  // A crashed earlier run must never poison the list: drop anything empty first.
+  app.procedureRuns = app.procedureRuns.filter(Boolean);
+  let run = app.procedureRuns.find((p) => p && p.id === id);
   if (!run) {
     run = startProcedure(id);
+    if (!run) {
+      toast($('#toast-host'), 'That procedure is not available', 'bad');
+      return;
+    }
     app.procedureRuns.push(run);
   }
   app.activeProcId = id;
@@ -842,8 +848,9 @@ function wireStep(run, stepDef) {
 
   const apply = (choice) => {
     const res = applyProcedureAction(run, choice);
-    const idx = app.procedureRuns.findIndex((p) => p.id === run.id);
-    app.procedureRuns[idx] = res.proc;
+    if (!res || !res.proc) return;
+    const idx = app.procedureRuns.findIndex((p) => p && p.id === run.id);
+    if (idx >= 0) app.procedureRuns[idx] = res.proc;
     if (res.ok) {
       onProcedureProgress(res.proc, stepDef, choice);
       if (res.finished) onProcedureFinished(res.proc);
