@@ -266,6 +266,25 @@ export function evaluate({ scenario, state, record, procedures }) {
       if (!stopped) return { status: 'missed', explanation: 'The ultrafiltration was never stopped. A pressure that falls during a session is stopped by stopping the fluid, not by watching it.', critical: true };
       return { status: 'met', explanation: 'The ultrafiltration was stopped and she was laid flat before the pressure became a collapse.' };
     },
+    'ecg-capture': () => {
+      const strips = record.ecgEvents || [];
+      if (!strips.length) return { status: 'missed', explanation: 'No ECG strip was captured. The rhythm changed on the monitor and nothing was recorded of it.', critical: true };
+      const interpreted = strips.filter((s) => s.interpretation && !/^(choose|select)/i.test(s.interpretation));
+      return interpreted.length
+        ? { status: 'met', explanation: `An ECG strip was captured and interpreted as "${interpreted[interpreted.length - 1].interpretation}".` }
+        : { status: 'partial', explanation: 'A strip was captured but never interpreted, so the record does not say what the rhythm was.', critical: true };
+    },
+    'rhythm-note': () => {
+      const entry = record.entries.find((x) => /atrial fibrillation|irregular/i.test(x.text) && x.kind !== 'ecg');
+      return entry
+        ? { status: 'met', explanation: 'The rhythm was named in the record, so the next person knows what happened rather than finding an irregular trace.' }
+        : { status: 'missed', explanation: 'Nothing in the record says what the rhythm was. An unlabelled strip is a picture, not a finding.' };
+    },
+    'rate-control': () => {
+      const given = record.entries.find((x) => x.kind === 'medication' && /metoprolol/i.test(x.text));
+      if (!given) return { status: 'missed', explanation: 'The fast rate was never treated. In a monitored patient with ischaemic pain, a sustained rate of 150 is treated, not watched.', critical: true };
+      return { status: 'met', explanation: 'Metoprolol was given for rate control, and the record carries the dose and the route.' };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
       return entry
