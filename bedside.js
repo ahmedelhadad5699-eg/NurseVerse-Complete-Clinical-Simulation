@@ -13,7 +13,7 @@
  *    which is an approximation drawn over this particular photograph.
  */
 
-import { clamp } from './engine.js?v=8';
+import { clamp } from './engine.js?v=11';
 
 export const PHOTO_URL =
   'https://images.pexels.com/photos/20897580/pexels-photo-20897580.jpeg?auto=compress&cs=tinysrgb&w=900';
@@ -116,7 +116,7 @@ export function renderBedside(state, opts = {}) {
   <div class="bedside" id="bedside">
     <div class="bs-alarms" id="bs-alarms"></div>
     <div class="bs-stage" id="bs-stage">
-      <div class="bs-photo" id="bs-photo"></div>
+      <div class="bs-photo" id="bs-photo"${opts.photo ? ` style="background-image:url('${opts.photo}')"` : ''}></div>
       <div class="bs-shadow" id="bs-shadow"></div>
       <div class="bs-cyan" id="bs-cyan"></div>
       <div class="bs-sweat" id="bs-sweat"></div>
