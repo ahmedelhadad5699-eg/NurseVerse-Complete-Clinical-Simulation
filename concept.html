@@ -22,14 +22,14 @@ h2{font-size:.72rem;margin:0 0 .45rem;color:var(--cyan);letter-spacing:.5px;text
 
 /* patient */
 .bedside{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0a1420}
-.patient-photo{width:100%;height:372px;background-image:url("https://images.pexels.com/photos/6011606/pexels-photo-6011606.jpeg?auto=compress&cs=tinysrgb&w=1000");background-size:390px auto;background-position:0 -214px;background-repeat:no-repeat;position:relative;filter:saturate(.92) contrast(1.02)}
+.patient-photo{width:100%;height:392px;background-image:url("https://images.pexels.com/photos/6011606/pexels-photo-6011606.jpeg?auto=compress&cs=tinysrgb&w=1000");background-size:390px auto;background-position:0 -186px;background-repeat:no-repeat;position:relative;filter:saturate(.92) contrast(1.02)}
 .bedside::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,16,31,.05) 45%,rgba(4,16,31,.55) 100%);pointer-events:none}
 .hot{position:absolute;border-radius:50%;border:1.5px dashed rgba(0,229,255,.55);background:rgba(0,229,255,.07);transform:translate(-50%,-50%)}
 .hot.on{border:2px solid #00e5ff;background:rgba(0,229,255,.18);box-shadow:0 0 0 6px rgba(0,229,255,.12),0 0 18px rgba(0,229,255,.45)}
 .hot small{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;font-size:9px;color:#bfe9f5;white-space:nowrap;text-shadow:0 1px 3px #000}
 .toolchip{position:absolute;left:.6rem;top:.6rem;display:flex;align-items:center;gap:.35rem;background:rgba(6,22,36,.85);border:1px solid var(--cyan-dim);border-radius:999px;padding:.28rem .6rem;font-size:.7rem;color:#cdeef8;backdrop-filter:blur(4px)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
-.callout{position:absolute;left:.6rem;right:.6rem;bottom:.55rem;background:rgba(6,22,36,.92);border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:10px;padding:.5rem .6rem;font-size:.78rem}
+.callout{position:absolute;left:.6rem;right:.6rem;bottom:.45rem;background:rgba(6,22,36,.86);border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:9px;padding:.4rem .55rem;font-size:.72rem;line-height:1.35;backdrop-filter:blur(3px)}
 .callout b{display:block;font-size:.66rem;letter-spacing:.5px;text-transform:uppercase;color:var(--cyan);margin-bottom:.15rem}
 
 /* technique */
@@ -54,7 +54,7 @@ canvas{width:100%;height:104px;border-radius:9px;display:block;background:#0b122
 .tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:390px;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(6,20,34,.98);border-top:1px solid var(--line)}
 .tabbar button{background:none;border:0;color:var(--muted);font:inherit;font-size:.74rem;font-weight:600;padding:.7rem .2rem;border-top:2px solid transparent}
 .tabbar button.on{color:var(--cyan);border-top-color:var(--cyan)}
-.concept-badge{position:absolute;right:.6rem;top:.55rem;background:rgba(245,185,66,.16);border:1px solid rgba(245,185,66,.5);color:#f5b942;font-size:.6rem;letter-spacing:.6px;text-transform:uppercase;padding:.16rem .45rem;border-radius:999px}
+.concept-badge{position:absolute;right:.6rem;top:.62rem;z-index:5;background:rgba(245,185,66,.16);border:1px solid rgba(245,185,66,.5);color:#f5b942;font-size:.6rem;letter-spacing:.6px;text-transform:uppercase;padding:.16rem .45rem;border-radius:999px}
 </style>
 </head>
 <body>
@@ -77,10 +77,10 @@ canvas{width:100%;height:104px;border-radius:9px;display:block;background:#0b122
       <div class="patient-photo">
         <div class="toolchip"><span class="dot"></span> Stethoscope - diaphragm</div>
 
-        <div class="hot" style="left:25%;top:51%;width:104px;height:104px"><small>Face and eyes</small></div>
-        <div class="hot on" style="left:24%;top:82%;width:96px;height:96px"><small>Right lower chest</small></div>
-        <div class="hot" style="left:56%;top:76%;width:78px;height:78px"><small>Left upper chest</small></div>
-        <div class="hot" style="left:41%;top:80%;width:44px;height:44px"></div>
+        <div class="hot" style="left:28%;top:26%;width:92px;height:92px"><small>Face and eyes</small></div>
+        <div class="hot on" style="left:27%;top:61%;width:94px;height:94px"><small>Right lower chest</small></div>
+        <div class="hot" style="left:64%;top:50%;width:74px;height:74px"><small>Left upper chest</small></div>
+        <div class="hot" style="left:50%;top:57%;width:42px;height:42px"></div>
 
         <div class="callout">
           <b>Right lower chest - auscultation</b>
