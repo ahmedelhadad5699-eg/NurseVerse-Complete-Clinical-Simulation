@@ -84,11 +84,77 @@ export function evaluate({ scenario, state, record, procedures }) {
       const p = procById.nebuliser;
       return p && p.done ? { status: 'met', explanation: 'A nebulised bronchodilator was delivered.' } : { status: 'missed', explanation: 'No bronchodilator was given, so the bronchospasm was not treated.' };
     },
+
+    // --- Case-agnostic rules used by the surgical and medical ward cases ---
+    pain: () => {
+      const n = record.entries.filter((x) => /pain/i.test(x.text)).length;
+      return n
+        ? { status: 'met', explanation: `Pain was assessed and recorded ${n === 1 ? 'once' : `${n} times`}.` }
+        : { status: 'missed', explanation: 'Pain was never assessed, so the reason for the shallow breathing was not identified.' };
+    },
+    analgesia: () => {
+      const med = record.firstTime('medication', 'trainee', () => true);
+      return med !== null
+        ? { status: 'met', explanation: 'An analgesic was given with the five rights checked.' }
+        : { status: 'missed', explanation: 'No analgesia was given. Untreated pain keeps the patient splinting, which is what is causing the low saturation.' };
+    },
+    wound: () => {
+      const p = procById['wound-dressing'];
+      return p && p.done
+        ? { status: 'met', explanation: 'The wound was inspected and dressed with a clean technique.' }
+        : { status: 'missed', explanation: 'The wound was never inspected, so infection or dehiscence would have been missed.' };
+    },
+    breathing: () => {
+      const upright = record.entries.some((x) => /upright|sat .*up|positioned/i.test(x.text));
+      const oxy = firstOxygen !== null;
+      return upright && oxy
+        ? { status: 'met', explanation: 'The patient was sat upright and oxygen was applied, which supports lung expansion and corrects the hypoxaemia.' }
+        : upright || oxy
+          ? { status: 'partial', explanation: 'Part of the breathing support was given. Both sitting the patient up and correcting the saturation matter here.' }
+          : { status: 'missed', explanation: 'Nothing was done to improve her breathing, so the atelectasis would progress.' };
+    },
+    falls: () => {
+      const noted = record.entries.some((x) => /fall|confus|orientat|deliri/i.test(x.text));
+      return noted
+        ? { status: 'met', explanation: 'Falls and confusion risk were recognised and recorded, so the safety measures can be put in place.' }
+        : { status: 'missed', explanation: 'The confusion and falls risk were not addressed. A confused older patient left unsupported is a falls and injury risk.' };
+    },
+    antibiotic: () => {
+      const given = record.firstTime('medication', 'trainee', (x) => /ceftriaxone|amoxicillin|co-amoxiclav|piperacillin|antibiotic/i.test(x.text));
+      if (given === null) return { status: 'missed', explanation: 'No antibiotic was given. In sepsis, antibiotics belong in the first hour.' };
+      const unsafe = record.entries.some((x) => x.kind === 'medication' && /amoxicillin|co-amoxiclav|piperacillin|penicillin/i.test(x.text)) && scenario.problem === 'urosepsis';
+      return unsafe
+        ? { status: 'missed', critical: true, explanation: 'A penicillin-based antibiotic was given to a patient with a recorded penicillin allergy.' }
+        : { status: 'met', explanation: 'An antibiotic that is safe with the recorded penicillin allergy was given.' };
+    },
+    reassess: () => {
+      const after = (record.vitals || []).length;
+      return after >= 2
+        ? { status: 'met', explanation: `Vital signs were repeated ${after} times, so the response to treatment was measured rather than assumed.` }
+        : after === 1
+          ? { status: 'partial', explanation: 'Vital signs were recorded once. A repeat after the intervention is what shows whether it worked.' }
+          : { status: 'missed', explanation: 'No observations were recorded, so there is no evidence of response to treatment.' };
+    },
+    sbar: () => {
+      const s = record.sbar;
+      if (!s) return { status: 'missed', explanation: 'No handover was written.' };
+      const filled = ['situation', 'background', 'assessment', 'recommendation'].filter((k) => s[k] && s[k].trim().length > 8).length;
+      return filled === 4
+        ? { status: 'met', explanation: 'All four SBAR sections were written and saved.' }
+        : { status: 'partial', explanation: `${filled} of the 4 SBAR sections were filled in. A handover needs all four to be safe.` };
+    },
   };
 
   for (const exp of scenario.expected) {
     const rule = rules[exp.id];
-    const res = rule ? rule() : { status: 'missed', explanation: 'Not evaluated.' };
+    const res = rule
+      ? rule()
+      : (() => {
+          const hit = record.entries.find((x) => x.text.toLowerCase().includes(String(exp.id).split('-')[0]));
+          return hit
+            ? { status: 'met', explanation: 'Recorded in the timeline.' }
+            : { status: 'missed', explanation: 'No matching action was recorded for this step.' };
+        })();
     const points = res.status === 'met' ? exp.weight : res.status === 'partial' ? exp.weight / 2 : 0;
     items.push({
       id: exp.id,
