@@ -6,19 +6,19 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=5';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=5';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=5';
-import { examine, siteById } from './findings.js?v=5';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=5';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=5';
-import { evaluate } from './evaluate.js?v=5';
-import { ClinicalAudio } from './audio.js?v=5';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=5';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=5';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=5';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=5';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=5';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=6';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=6';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=6';
+import { examine, siteById } from './findings.js?v=6';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=6';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=6';
+import { evaluate } from './evaluate.js?v=6';
+import { ClinicalAudio } from './audio.js?v=6';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=6';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=6';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=6';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=6';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=6';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -919,7 +919,18 @@ function wireStep(run, stepDef) {
     const confirm = host.querySelector('[data-proc-insert]');
     confirm.addEventListener('click', () => {
       stop();
+      const before = advanceValue;
       apply({ angle: Number(angleSlider.value), advance: advanceValue });
+      // If the step was refused the needle is withdrawn and the counter goes
+      // back to zero, so an overshoot costs a retry, not the whole procedure.
+      if (advanceValue === before && before > 0 && $('#advance-val')) {
+        advanceValue = 0;
+        valEl.textContent = '0';
+        const fb = $('#proc-feedback');
+        if (fb && fb.className.includes('bad')) {
+          fb.textContent += ' The needle has been withdrawn: press and hold again to re-advance.';
+        }
+      }
     });
   }
   // Site taps (body map inside the modal)
@@ -963,7 +974,7 @@ function onProcedureFinished(run) {
     }
     app.bedsideProc = null;
   }
-  if (run.id === 'iv-cannulation' && run.data.flashback) {
+  if (!kind && run.id === 'iv-cannulation' && run.data.flashback) {
     app.ivAccess = true;
     app.record.recordIntervention(app.engine.p.t, 'Peripheral IV cannula sited in the right forearm (20G) and secured.');
   }
@@ -1373,7 +1384,10 @@ function takeSupply(id) {
     return;
   }
   if (item.kind === 'oxygen') {
-    openProcedure('oxygen');
+    // At the bedside the device is set up with the patient in view; the care tab
+    // still gets the full modal.
+    if (app.tab === 'patient') openBedsideProcedure('oxygen');
+    else openProcedure('oxygen');
     return;
   }
   if (item.kind === 'nebuliser') {
