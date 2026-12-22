@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=39';
+import { PHOTOS } from './photos.js?v=40';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -79,14 +79,13 @@ export const DEPARTMENTS = [
   {
     id: 'nicu',
     name: 'Neonatal Intensive Care Unit',
-    status: 'planned',
+    status: 'implemented',
     purpose: 'Newborn stabilisation, thermoregulation and feeding.',
     room: 'A warm, dimly lit room kept at 26 C with the incubators away from the door and the lights on a low setting. Each incubator has a radiant warmer above it, a saturation probe on the foot, and a syringe pump for feeds. Hand-washing sinks are at the entrance and hats and gowns hang beside them.',
     staffing: ['Neonatal nurse', 'Neonatologist', 'Nursery nurse'],
     handover: 'Handover in incubator order: gestation and day of life, temperature, feeds and weight, apnoeas, and the family\'s involvement.',
     equipment: ['Radiant warmer', 'Neopuff', 'Neonatal monitor', 'Syringe pump', 'Phototherapy unit'],
     workflow: ['Newborn assessment', 'Thermoregulation', 'Feeding plan'],
-    needs: 'No photograph of a real NICU in hand yet.',
   },
   {
     id: 'obgyn',
@@ -947,6 +946,87 @@ export const SCENARIOS = [
     ],
   },
 
+  {
+    id: 'nicu-apnoea',
+    department: 'nicu',
+    problem: 'apnoea',
+    photo: PHOTOS.child,
+    photoCredit: 'Pexels photo 6010871, free to use under the Pexels licence (placeholder until a neonatal photograph is sourced)',
+    title: 'She keeps forgetting to breathe: apnoea of prematurity',
+    difficulty: 'Advanced',
+    minutes: 12,
+    status: 'implemented',
+    wording: {
+      auscultation: 'the small breath sounds and how little air is moving',
+      escalation: 'A baby who stops breathing more than once needs the team to know before the next pause is a long one.',
+    },
+    patient: {
+      name: 'Baby of Mrs. Nour',
+      age: 0,
+      sex: 'female',
+      weightKg: 1.4,
+      presentation: 'Born at 30 weeks, day three, 1.4 kg, on CPAP since birth. Two pauses in breathing since the shift started. She is cool to touch and her admission glucose was low.',
+      history: ['Born at 30+2 weeks', 'Birth weight 1.4 kg', 'CPAP since birth'],
+      allergies: ['No known drug allergy'],
+      medications: ['Caffeine citrate not yet started'],
+      profile: {
+        age: 0,
+        weightKg: 1.4,
+        sex: 'female',
+        hr: 148,
+        rr: 52,
+        temp: 36.3,
+        spo2: 96,
+        vol: 1,
+        svr: 2.9,
+        compliance: 0.35,
+        shunt: 0.06,
+        infection: 0.02,
+        sepsisDrive: 0,
+        sepsisRamp: 0,
+        lactate: 1.6,
+        consciousness: 1,
+        painScore: 0,
+        glucose: 2.0,
+        hco3: 20,
+        paco2: 44,
+        fio2: 0.25,
+        svScale: 0.07,
+        adultNeuro: false,
+        vtScale: 0.045,
+        deadSpace: 2,
+        vco2Scale: 0.036,
+      },
+    },
+    briefing:
+      'A 30-week baby on CPAP, day three. While you are at the cot the chest stops moving and the saturation begins to fall. Get her breathing again, work out why she stopped, and make it less likely to happen again.',
+    objectives: [
+      'See the pause for what it is: the chest has stopped moving and the saturation is falling.',
+      'Stimulate her first - a baby who is not breathing needs stimulating, not suctioning.',
+      'Check the glucose and the temperature, because both are reasons a premature baby stops breathing.',
+      'Start caffeine citrate, which is what prevents the next pause rather than treating this one.',
+      'Escalate when the pauses repeat, and document what happened and what was done.',
+    ],
+    references: [
+      'NICE NG195 (neonatal infection) and BAPM/Resuscitation Council newborn life support: stimulation is the first step for a baby who is not breathing.',
+      'Caffeine citrate is standard prophylaxis for apnoea of prematurity (NICE NG195; BNF for Children, teaching approximation).',
+      'Hypoglycaemia and hypothermia are both recognised triggers of apnoea in a preterm baby.',
+      'Clinical content requires review by a qualified clinician.',
+    ],
+    script: [
+      { at: 55, apnoea: true, note: 'The chest stops moving and the saturation starts to fall.' },
+      { at: 230, apnoea: true, note: 'A second pause, longer than the first, while she is still not on caffeine.' },
+    ],
+    expected: [
+      { id: 'monitor', label: 'Attach the monitor and watch her breathing', domain: 'assessment', weight: 2 },
+      { id: 'apnoea-stimulation', label: 'Stimulate her when the breathing stops', domain: 'intervention', weight: 5, critical: true },
+      { id: 'glucose', label: 'Check the blood glucose', domain: 'reasoning', weight: 3 },
+      { id: 'warmth', label: 'Keep her warm', domain: 'reasoning', weight: 2 },
+      { id: 'caffeine', label: 'Start caffeine citrate for the apnoea', domain: 'intervention', weight: 4, critical: true },
+      { id: 'escalation', label: 'Escalate when the pauses repeat', domain: 'communication', weight: 2 },
+      { id: 'note', label: 'Document the apnoea and what was done', domain: 'documentation', weight: 3 },
+    ],
+  },
 ];
 
 export function scenarioById(id) {
