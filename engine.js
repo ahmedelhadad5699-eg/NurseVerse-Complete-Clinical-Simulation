@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=4';
+import { defaultVent, ventDerived } from './vent.js?v=13';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -84,6 +84,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     temp: profile.temp ?? 37.0,
     infection: profile.infection ?? 0, // 0..1 source load
     sepsisDrive: profile.sepsisDrive ?? 0, // vasodilation / leak from sepsis
+    sepsisRamp: profile.sepsisRamp ?? 1, // how fast this case's infection escalates (per case, not universal)
     lactate: profile.lactate ?? 1.0,
     hco3: profile.hco3 ?? 24,
     glucose: profile.glucose ?? 5.5,
@@ -262,9 +263,10 @@ export function step(state, dt) {
   // ---- Infection / sepsis drive -------------------------------------------
   // Untreated infection worsens; antibiotics reduce it over minutes.
   if (p.infection > 0) {
-    const growth = p.antibioticActive ? -0.02 : 0.004 * (0.4 + p.infection);
+    const ramp = p.sepsisRamp ?? 1;
+    const growth = p.antibioticActive ? -0.02 : 0.004 * (0.4 + p.infection) * ramp;
     p.infection = clamp(p.infection + growth * dt, 0, 1);
-    p.sepsisDrive = clamp(p.sepsisDrive + (p.infection - p.sepsisDrive) * 0.02 * dt, 0, 1);
+    p.sepsisDrive = clamp(p.sepsisDrive + (p.infection - p.sepsisDrive) * 0.02 * ramp * dt, 0, 1);
     // Consolidation and oedema worsen gas exchange as the infection grows.
     p.shunt = clamp(p.shuntBase * (1 + 0.55 * p.infection), 0, 0.55);
     // Fever follows the infection, capped, and is blunted late in shock.
