@@ -16,6 +16,7 @@ import { evaluate } from './evaluate.js';
 import { ClinicalAudio } from './audio.js';
 import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js';
 import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js';
 import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js';
 import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js';
 
@@ -38,6 +39,9 @@ const app = {
   examTechnique: 'auscultate',
   findings: [],
   ivAccess: false,
+  held: {},
+  equipment: { iv: false, oxygen: null, suction: false, catheter: false, wound: false },
+  procSheet: false,
   allergiesChecked: false,
   flags: { hypoxiaLogged: false, lowGcsLogged: false },
   scriptDone: [],
@@ -172,7 +176,7 @@ function renderPatientPane() {
   if (!pane) return;
   pane.innerHTML = `
     <section class="panel bedside-panel">
-      ${renderBedside(app.engine)}
+      ${renderBedside(app.engine, { held: app.held })}
       <div class="bs-controls">
         <button class="bs-ctl" data-act="zoom" data-dir="in" aria-label="Zoom in">+</button>
         <button class="bs-ctl" data-act="zoom" data-dir="out" aria-label="Zoom out">&#8722;</button>
@@ -180,6 +184,7 @@ function renderPatientPane() {
         <button class="bs-ctl" data-act="pan" data-dir="down" aria-label="Look down">&#9660;</button>
         <button class="bs-ctl wide" data-act="supplies">Supplies</button>
       </div>
+      <div id="bs-sheet" class="bs-sheet"></div>
     </section>
     <section class="panel">
       <h2>Handover</h2>
@@ -196,7 +201,7 @@ function renderPatientPane() {
       <div id="finding-list" class="finding-list">${app.findings.length ? app.findings.map((f) => `<p><strong>${f.site}</strong> - ${escapeHtml(f.text)}</p>`).join('') : '<p class="muted">Nothing recorded yet. Touch the patient with an instrument.</p>'}</div>
     </section>`;
   wireBedside();
-  updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool });
+  updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool, equipment: app.equipment });
 }
 
 /* ------------------------------------------------------------- bedside view */
@@ -216,7 +221,7 @@ function wireBedside() {
     app.placement = point(ev);
     const zone = zoneFromPoint(app.placement.nx, app.placement.ny);
     app.hitZone = zone;
-    updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: zone, tool: app.tool });
+    updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: zone, tool: app.tool, equipment: app.equipment });
   };
 
   stage.addEventListener('pointerdown', (ev) => {
@@ -230,6 +235,10 @@ function wireBedside() {
   stage.addEventListener('pointerup', (ev) => {
     move(ev);
     applyToolAt(app.placement, app.hitZone);
+  });
+
+  document.querySelectorAll('[data-bs-proc]').forEach((b) => {
+    b.addEventListener('click', () => openBedsideProcedure(b.dataset.bsProc));
   });
 
   document.querySelectorAll('[data-tool]').forEach((b) => {
@@ -247,7 +256,7 @@ function wireBedside() {
                 ? 'Touch a fingertip to check blood glucose'
                 : 'Touch the arm to cycle the blood pressure cuff';
       }
-      updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool });
+      updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool, equipment: app.equipment });
     });
   });
 }
@@ -698,7 +707,7 @@ function startRaf() {
       }
     }
     if (app.screen === 'sim' && app.tab === 'patient') {
-      updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool });
+      updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool, equipment: app.equipment });
     }
     app.raf = requestAnimationFrame(loop);
   };
@@ -707,23 +716,42 @@ function startRaf() {
 
 /* -------------------------------------------------------------- procedures */
 
-function openProcedure(id) {
+function openProcedure(id, opts = {}) {
   let run = app.procedureRuns.find((p) => p.id === id);
   if (!run) {
     run = startProcedure(id);
     app.procedureRuns.push(run);
   }
   app.activeProcId = id;
+  app.procSheet = !!opts.sheet;
   renderProcedureModal();
 }
 
+/**
+ * Start a procedure at the bedside. The equipment has to be in your hand: the
+ * tray only offers what you have taken, and this refuses with the missing item
+ * named rather than pretending the procedure ran.
+ */
+function openBedsideProcedure(kind) {
+  const def = BEDSIDE_EFFECTS[kind];
+  if (!def) return;
+  if (!hasEquipment(app.held, kind)) {
+    const missing = missingEquipment(app.held, kind);
+    toast($('#toast-host'), `Take ${missing.join(' or ')} from the supplies menu first`, 'bad');
+    return;
+  }
+  const procId = kind === 'iv' ? 'iv-cannulation' : kind === 'wound' ? 'wound-dressing' : kind;
+  app.bedsideProc = kind;
+  openProcedure(procId, { sheet: true });
+}
+
 function renderProcedureModal() {
-  const host = $('#modal-host');
+  const host = app.procSheet ? $('#bs-sheet') : $('#modal-host');
   const run = app.procedureRuns.find((p) => p.id === app.activeProcId);
   if (!host || !run) return;
   const def = PROCEDURES[run.id];
   if (run.done) {
-    host.innerHTML = `<div class="modal-back"><div class="modal">
+    host.innerHTML = `<div class="${app.procSheet ? 'sheet-back' : 'modal-back'}"><div class="modal">
       <h2>${def.label}</h2>
       <p class="ok-line">Procedure complete.</p>
       ${run.errors.length ? `<p class="warn-line">${run.errors.length} step(s) needed correction along the way.</p>` : ''}
@@ -733,7 +761,7 @@ function renderProcedureModal() {
   }
   const stepDef = currentStep(run);
   const body = stepBody(run, stepDef);
-  host.innerHTML = `<div class="modal-back"><div class="modal">
+  host.innerHTML = `<div class="${app.procSheet ? 'sheet-back' : 'modal-back'}"><div class="modal">
     <div class="modal-head"><h2>${def.label}</h2><button class="icon-btn" data-act="close-modal" aria-label="Close">x</button></div>
     <p class="muted">Step ${run.stepIndex + 1} of ${def.steps.length}</p>
     <p class="prompt">${stepDef.prompt}</p>
@@ -891,6 +919,24 @@ function onProcedureProgress(run, stepDef, choice) {
 }
 
 function onProcedureFinished(run) {
+  const kindFor = { 'iv-cannulation': 'iv', oxygen: 'oxygen', suction: 'suction', catheterisation: 'catheter', 'wound-dressing': 'wound' };
+  const kind = app.bedsideProc && kindFor[run.id] === app.bedsideProc ? app.bedsideProc : null;
+  if (kind) {
+    const res = applyBedsideEffect(app.engine, kind, run.data || {});
+    if (res) {
+      app.equipment[res.equipment] = res.equipmentDetail || true;
+      if (kind === 'iv') app.ivAccess = true;
+      app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'procedure', text: res.record });
+      toast($('#toast-host'), res.message, 'ok');
+      const reading = $('#bs-reading');
+      if (reading) {
+        reading.className = 'bs-reading';
+        reading.innerHTML = `<b>${BEDSIDE_EFFECTS[kind].label}</b><span>${escapeHtml(res.message)}</span>`;
+      }
+      renderPatientPane();
+    }
+    app.bedsideProc = null;
+  }
   if (run.id === 'iv-cannulation' && run.data.flashback) {
     app.ivAccess = true;
     app.record.recordIntervention(app.engine.p.t, 'Peripheral IV cannula sited in the right forearm (20G) and secured.');
@@ -1000,6 +1046,9 @@ document.addEventListener('click', (ev) => {
     openProcedure(el.dataset.id);
   } else if (act === 'close-modal') {
     $('#modal-host').innerHTML = '';
+    const sheet = $('#bs-sheet');
+    if (sheet) sheet.innerHTML = '';
+    app.procSheet = false;
     app.activeProcId = null;
   } else if (act === 'intervention') {
     doIntervention(el.dataset.kind);
@@ -1272,6 +1321,11 @@ function takeSupply(id) {
     return;
   }
   $('#modal-host').innerHTML = '';
+  if (['consumable', 'procedure', 'airway', 'oxygen'].includes(item.kind)) {
+    app.held[id] = true;
+    toast($('#toast-host'), `${item.label} taken to the bedside`, 'ok');
+    if (app.tab === 'patient') renderPatientPane();
+  }
   if (item.kind === 'tool') {
     app.tool = id === 'nibp' ? 'nibp' : id;
     document.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('is-on', x.dataset.tool === app.tool));
