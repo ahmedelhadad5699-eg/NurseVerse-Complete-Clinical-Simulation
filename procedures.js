@@ -472,6 +472,48 @@ export const PROCEDURES = {
     ],
   },
 
+  'dialysis-session': {
+    id: 'dialysis-session',
+    label: 'Dialysis: start the session',
+    intent: 'Set a rate the patient can tolerate, and know what you are watching during it.',
+    steps: [
+      {
+        id: 'target',
+        prompt: 'She has two litres to lose. How will you take them off?',
+        kind: 'choose',
+        options: ['2l-over-4h', '2l-over-1h', 'none'],
+        accept: (choice) =>
+          choice === '2l-over-4h'
+            ? ok('Two litres over four hours, about 500 mL an hour. That is a rate most patients tolerate.', true, { ufRate: 500, rateRight: true })
+            : choice === '2l-over-1h'
+              ? bad('Two litres in an hour will drop her pressure and cramp her. Fluid comes off slowly: this is not a tap.', false, { ufRate: 2000, rateRight: false })
+              : bad('The fluid has to come off. Leaving it on means she comes back next session overloaded and breathless.', false, { ufRate: 0, rateRight: false }),
+      },
+      {
+        id: 'before',
+        prompt: 'Before the needles go in: weight, lying and standing blood pressure, access check, and what she takes.',
+        kind: 'action',
+        accept: () => ok('Weight and blood pressure recorded, fistula checked for thrill and bruit, and her dry weight confirmed against the chart.', true, { assessed: true }),
+      },
+      {
+        id: 'observe',
+        prompt: 'What will you watch during the session?',
+        kind: 'choose',
+        options: ['bp-and-symptoms', 'machine-numbers', 'nothing-unless-she-calls'],
+        accept: (choice) =>
+          choice === 'bp-and-symptoms'
+            ? ok('Her blood pressure, her colour and how she feels, every thirty minutes. The machine will tell you the machine is fine; only she can tell you she is not.', true, { observed: true })
+            : bad('The machine reports its own numbers perfectly while the patient goes into shock. The observation that saves her is the one on the patient.', false, { observed: false }),
+      },
+      {
+        id: 'start',
+        prompt: 'Connect, prime, and start the pump.',
+        kind: 'action',
+        accept: () => ok('Circuit primed and connected, pump started at the set rate, and the session clock running.', true, { started: true }),
+      },
+    ],
+  },
+
   nebuliser: {
     id: 'nebuliser',
     label: 'Nebulised bronchodilator',
