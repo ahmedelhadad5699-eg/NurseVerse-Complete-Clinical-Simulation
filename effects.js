@@ -9,6 +9,73 @@
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export const BEDSIDE_EFFECTS = {
+  stimulate: {
+    label: 'Stimulate the baby',
+    apply(state) {
+      const p = state.p;
+      const wasApnoeic = !!p.apnoea;
+      p.apnoea = false;
+      p.hrSet = Math.max(p.hrSet ?? p.hr, 140);
+      p.hr = Math.max(p.hr, 140);
+      return wasApnoeic
+        ? {
+            message: 'Rubbing her back and the soles of her feet: she gasps, cries, and the chest starts moving again.',
+            record: 'Apnoea: tactile stimulation given. She cried and breathing restarted.',
+          }
+        : {
+            message: 'She was breathing already; the stimulation did her no harm.',
+            record: 'Tactile stimulation given; she was breathing at the time.',
+          };
+    },
+  },
+  'glucose-check': {
+    label: 'Check blood glucose',
+    apply(state) {
+      const p = state.p;
+      p.flags.glucoseChecked = true;
+      return {
+        message: `Heel-prick glucose ${p.glucose.toFixed(1)} mmol/L.`,
+        record: `Heel-prick blood glucose ${p.glucose.toFixed(1)} mmol/L.`,
+      };
+    },
+  },
+  warm: {
+    label: 'Keep her warm',
+    apply(state) {
+      const p = state.p;
+      p.temp = Math.min(37, p.temp + 0.4);
+      p.flags.warmed = true;
+      return {
+        message: 'Hat on, wrapped, under the warmer. Her temperature is coming up.',
+        record: 'Warmed: hat, wrap and overhead warmer. Temperature rising towards 36.8 C.',
+      };
+    },
+  },
+  caffeine: {
+    label: 'Give caffeine citrate',
+    apply(state) {
+      const p = state.p;
+      p.flags.caffeine = true;
+      p.apnoea = false;
+      p.hrSet = Math.max(p.hrSet ?? p.hr, 145);
+      return {
+        message: 'Caffeine citrate loading dose given. It works on the next pause, not this one.',
+        record: 'Caffeine citrate loading dose given for apnoea of prematurity.',
+      };
+    },
+  },
+  'suction-neonate': {
+    label: 'Suction the airway',
+    apply(state) {
+      const p = state.p;
+      p.hr = Math.max(40, p.hr - 22);
+      p.hrSet = Math.max(40, (p.hrSet ?? p.hr) - 22);
+      return {
+        message: 'Suctioning a baby who is not breathing does not start the breathing, and the vagal response drops the rate further.',
+        record: 'Airway suctioned during the apnoea. The rate fell further and she is still not breathing.',
+      };
+    },
+  },
   iv: {
     label: 'IV access',
     needs: ['cannula-20'],
