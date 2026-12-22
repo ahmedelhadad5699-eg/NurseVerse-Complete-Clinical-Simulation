@@ -9,6 +9,316 @@
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export const BEDSIDE_EFFECTS = {
+  'check-glucose': {
+    label: 'Check the blood glucose',
+    apply(state) {
+      const p = state.p;
+      p.flags.glucoseChecked = true;
+      return {
+        message: `Finger-prick glucose ${(p.glucose ?? 2.4).toFixed(1)} mmol/L. She is sweating and she cannot tell you her name.`,
+        record: `Capillary blood glucose ${(p.glucose ?? 2.4).toFixed(1)} mmol/L.`,
+      };
+    },
+  },
+  'recovery-position': {
+    label: 'Put her in the recovery position',
+    apply(state) {
+      state.p.flags.recoveryPosition = true;
+      return {
+        message: 'She is rolled onto her side with her face turned clear of the cushion. If she vomits, it goes on the floor and not into her lungs.',
+        record: 'Placed in the recovery position; airway protected.',
+      };
+    },
+  },
+  'leave-her': {
+    label: 'Leave her to sleep it off and finish the dressing',
+    apply(state) {
+      state.p.flags.leftAlone = true;
+      return {
+        message: 'You carry on with the leg dressing and let her sleep. Nothing has been measured and her glucose is still falling.',
+        record: 'Drowsy but settled; leg dressing completed.',
+      };
+    },
+  },
+  'full-obs': {
+    label: 'Take a full set of observations',
+    apply(state) {
+      const p = state.p;
+      p.flags.fullObs = true;
+      const v = state.v || {};
+      return {
+        message: `Temperature ${(p.temp ?? 36.7).toFixed(1)}, pulse ${Math.round(v.hr ?? 93)}, breathing ${Math.round(v.rr ?? 22)}, pressure ${Math.round(v.sbp ?? 134)}/${Math.round(v.dbp ?? 91)}, saturation ${Math.round(v.spo2 ?? 97)}. The temperature, the pulse, the pressure and the saturation all look acceptable. The breathing is 22 and he is newly confused, and that is a NEWS2 of 5.`,
+        record: `Observations: temperature ${(p.temp ?? 36.7).toFixed(1)}, pulse ${Math.round(v.hr ?? 93)}, respiratory rate ${Math.round(v.rr ?? 22)}, blood pressure ${Math.round(v.sbp ?? 134)}/${Math.round(v.dbp ?? 91)}, SpO2 ${Math.round(v.spo2 ?? 97)}, new confusion. NEWS2 5.`,
+      };
+    },
+  },
+  'look-for-source': {
+    label: 'Look for where the infection is coming from',
+    apply(state) {
+      state.p.flags.sourceLooked = true;
+      return {
+        message: 'His urine is dark and offensive, the sacral pressure sore is sloughy and smells, and his chest is clear. Two sources, and neither of them is new dementia.',
+        record: 'Source check: urine dark and offensive, sacral pressure sore sloughy and malodorous, chest clear.',
+      };
+    },
+  },
+  'pressure-care': {
+    label: 'Pressure-area care and turn him',
+    apply(state) {
+      state.p.flags.pressureCare = true;
+      return {
+        message: 'He is turned onto his side, the sacral sore is cleaned and dressed, and the pressure-relieving mattress is checked.',
+        record: 'Turned and repositioned; sacral pressure injury cleaned and dressed; pressure-relieving mattress checked.',
+      };
+    },
+  },
+  'attribute-dementia': {
+    label: 'Put it down to his dementia and let him settle',
+    apply(state) {
+      state.p.flags.blamedDementia = true;
+      return {
+        message: 'You write that he is more confused today and leave him to settle. Nothing has been measured and nothing has been treated.',
+        record: 'More confused today; settled in bed, will review later.',
+      };
+    },
+  },
+  'check-postural-bp': {
+    label: 'Measure the blood pressure lying and standing',
+    apply(state) {
+      const p = state.p;
+      p.flags.posturalChecked = true;
+      return {
+        message: 'Lying 124/76. Standing after a minute 96/58, and he says the room is spinning. That is a 28 millimetre drop with symptoms.',
+        record: 'Blood pressure lying 124/76, standing after one minute 96/58. He is dizzy on standing.',
+      };
+    },
+  },
+  'sit-edge': {
+    label: 'Sit him on the edge of the bed first',
+    apply(state) {
+      const p = state.p;
+      p.flags.satEdge = true;
+      p.vol = Math.max(0.7, (p.vol ?? 1) - 0.02);
+      return {
+        message: 'He sits on the edge of the bed with his feet down for a minute. The colour stays in his face and he says he feels alright.',
+        record: 'Sat on the edge of the bed with feet dependent for one minute before standing; no symptoms.',
+      };
+    },
+  },
+  'stand-with-belt': {
+    label: 'Stand him with a transfer belt and two staff',
+    apply(state) {
+      const p = state.p;
+      const checked = Boolean(p.flags.posturalChecked);
+      p.flags.stoodUp = true;
+      p.vol = Math.max(0.6, (p.vol ?? 1) - (checked ? 0.04 : 0.11));
+      p.svrBase = Math.max(0.5, (p.svrBase ?? 1) - (checked ? 0.06 : 0.3));
+      return {
+        message: checked
+          ? 'He stands with the belt held and a person either side. He is pale for a moment and then steady, and the pressure is rechecked standing.'
+          : 'He stands with the belt, and immediately goes grey and sways. You have him, but the pressure has dropped through the floor and he cannot stand.',
+        record: checked
+          ? 'Stood with a transfer belt and two staff after a lying and standing blood pressure; stood steady, rechecked standing.'
+          : 'Stood with a transfer belt without a lying and standing blood pressure; he became grey and swayed and had to be sat down.',
+      };
+    },
+  },
+  'walk-to-chair': {
+    label: 'Walk him to the chair',
+    apply(state) {
+      const p = state.p;
+      p.flags.walked = true;
+      p.vol = Math.max(0.6, (p.vol ?? 1) - 0.12);
+      p.svrBase = Math.max(0.5, (p.svrBase ?? 1) - 0.32);
+      return {
+        message: 'He takes two steps and his knees go. He is on the way down and there is nothing between him and the floor.',
+        record: 'Walked to the chair; he buckled after two steps and was lowered to the floor.',
+      };
+    },
+  },
+  'lie-back': {
+    label: 'Lay him back down',
+    apply(state) {
+      const p = state.p;
+      p.vol = Math.min(1.02, (p.vol ?? 1) + 0.09);
+      // Lying down restores venous return and the reflex that was lost on
+      // standing, so the vascular tone comes back with it.
+      p.svrBase = Math.min(1.05, (p.svrBase ?? 1) + 0.22);
+      p.flags.laidBack = true;
+      return {
+        message: 'He goes back flat and the colour comes back into his face within a minute. Lying down is the treatment for this.',
+        record: 'Laid flat after becoming symptomatic on standing; symptoms settled.',
+      };
+    },
+  },
+  'stop-infusion': {
+    label: 'Stop the infusion',
+    apply(state) {
+      state.p.flags.infusionStopped = true;
+      return {
+        message: 'The infusion is stopped and the cannula is left in place. Nothing more of the drug that caused this is going in.',
+        record: 'Infusion stopped and disconnected; the cannula kept for drugs and fluid.',
+      };
+    },
+  },
+  'lie-flat': {
+    label: 'Lay him flat with the legs up',
+    apply(state) {
+      const p = state.p;
+      p.flags.laidFlat = true;
+      p.vol = Math.min(1.06, (p.vol ?? 1) + 0.05);
+      return {
+        message: 'Laid flat with the legs raised, the blood that was pooling in the legs comes back to the heart and the pressure improves a little.',
+        record: 'Laid flat with the legs raised to support the circulation.',
+      };
+    },
+  },
+  'sit-upright': {
+    label: 'Sit him up to help him breathe',
+    apply(state) {
+      const p = state.p;
+      p.flags.satUp = true;
+      p.vol = Math.max(0.6, (p.vol ?? 1) - 0.06);
+      return {
+        message: 'Sat upright because lying down is unbearable. In a patient this vasodilated it pools the blood in the legs and the pressure falls further.',
+        record: 'Patient sat upright to help his breathing.',
+      };
+    },
+  },
+  'groin-check': {
+    label: 'Look at the groin and the back',
+    apply(state) {
+      const p = state.p;
+      p.flags.siteInspected = true;
+      const bleeding = (p.bleedingRate ?? 0) > 0;
+      return {
+        message: bleeding
+          ? 'The dressing is soaked and the right groin is swelling under your hand. The right side of his abdomen is full and firm.'
+          : 'The dressing is dry and the groin is soft. No swelling.',
+        record: bleeding
+          ? 'Access site inspected: right femoral dressing soaked, groin swelling, right side of the abdomen full and firm.'
+          : 'Access site inspected: dressing dry, groin soft, no swelling.',
+      };
+    },
+  },
+  'manual-pressure': {
+    label: 'Press hard on the access site',
+    apply(state) {
+      const p = state.p;
+      const wasBleeding = (p.bleedingRate ?? 0) > 0;
+      p.bleedingRate = Math.max(0, (p.bleedingRate ?? 0) * 0.15);
+      p.flags.pressureApplied = true;
+      return {
+        message: wasBleeding
+          ? 'You press firmly above the puncture and the swelling stops growing. Someone else needs to take over while you keep the pressure on.'
+          : 'You press on the site; there is nothing to stop.',
+        record: 'Firm manual pressure applied above the right femoral puncture; the swelling stopped growing.',
+      };
+    },
+  },
+  'sit-up': {
+    label: 'Sit him up to ease his back',
+    apply(state) {
+      const p = state.p;
+      p.flags.satUp = true;
+      if ((p.bleedingRate ?? 0) > 0) p.bleedingRate *= 1.6;
+      return {
+        message: (p.bleedingRate ?? 0) > 0
+          ? 'Sat forward, relieved for a moment. Upright there is nothing compressing the puncture, and the swelling in the groin grows.'
+          : 'You sit him up; his back is easier.',
+        record: 'Patient sat upright to ease back pain.',
+      };
+    },
+  },
+  'jaw-thrust': {
+    label: 'Open the airway and support it',
+    apply(state) {
+      const p = state.p;
+      p.flags.airwaySupported = true;
+      p.flags.airwayNoisy = false;
+      p.consciousness = clamp(p.consciousness + 0.05, 0, 1);
+      p.shunt = Math.max(0.02, p.shunt - 0.02);
+      return {
+        message: (p.opioidDrive ?? 0) > 0.3
+          ? 'The snoring stops and the breathing is quieter, but he is still not waking and the rate is still low.'
+          : 'The airway is open and quiet.',
+        record: 'Airway opened with a jaw thrust and held open; the snoring stopped.',
+      };
+    },
+  },
+  rouse: {
+    label: 'Call him and rouse him',
+    apply(state) {
+      const p = state.p;
+      p.consciousness = clamp(p.consciousness + 0.12, 0, 1);
+      return {
+        message: 'You call his name and rub his sternum. He groans, takes a deeper breath, then settles back again.',
+        record: 'Patient roused with voice and a sternal rub; responded briefly, then settled again.',
+      };
+    },
+  },
+  'hold-opioid': {
+    label: 'Hold the opioid',
+    apply(state) {
+      state.p.flags.opioidHeld = true;
+      return {
+        message: 'The opioid is held and the anaesthetist is told it was the last thing he had.',
+        record: 'Opioid withheld: no further morphine until the anaesthetist has reviewed him.',
+      };
+    },
+  },
+  'fundal-massage': {
+    label: 'Rub up a contraction',
+    apply(state) {
+      const p = state.p;
+      const wasBleeding = p.bleedingRate > 0;
+      p.bleedingRate = Math.max(0, p.bleedingRate * 0.25);
+      p.flags.fundusMassaged = true;
+      return wasBleeding
+        ? {
+            message: 'The fundus firms under your hand and the bleeding slows to a trickle.',
+            record: 'Fundus massaged: the uterus contracted and the bleeding slowed.',
+          }
+        : {
+            message: 'The fundus is firm already; the massage did no harm.',
+            record: 'Fundus checked and massaged; the uterus was contracted.',
+          };
+    },
+  },
+  'weigh-pads': {
+    label: 'Weigh the pads and add it up',
+    apply(state) {
+      const p = state.p;
+      const ml = Math.round(p.bloodLossMl || 0);
+      p.flags.lossQuantified = true;
+      return {
+        message: `Three pads weighed: ${ml} mL lost since delivery.`,
+        record: `Blood loss quantified by weighing the pads: ${ml} mL.`,
+      };
+    },
+  },
+  oxytocin: {
+    label: 'Give oxytocin',
+    apply(state) {
+      const p = state.p;
+      p.bleedingRate = Math.max(0, p.bleedingRate * 0.2);
+      p.flags.oxytocinGiven = true;
+      return {
+        message: 'Oxytocin 5 units slow IV given. The uterus is contracting and the bleeding is easing.',
+        record: 'Oxytocin 5 units slow IV given for postpartum haemorrhage.',
+      };
+    },
+  },
+  catheterise: {
+    label: 'Empty the bladder',
+    apply(state) {
+      state.p.flags.bladderEmpty = true;
+      return {
+        message: 'Bladder emptied: a full bladder keeps the uterus from contracting.',
+        record: 'Bladder emptied with a catheter to allow the uterus to contract.',
+      };
+    },
+  },
   stimulate: {
     label: 'Stimulate the baby',
     apply(state) {
