@@ -186,6 +186,133 @@ export const PROCEDURES = {
     ],
   },
 
+  suction: {
+    id: 'suction',
+    label: 'Airway suction',
+    intent: 'Clear secretions from the airway when the patient cannot, without causing hypoxia.',
+    steps: [
+      {
+        id: 'indication',
+        prompt: 'Is there an indication to suction?',
+        kind: 'choose',
+        options: ['coarse-secretions', 'falling-saturation', 'routine'],
+        accept: (choice) =>
+          choice === 'coarse-secretions' || choice === 'falling-saturation'
+            ? ok('Correct: suction for retained secretions or a falling saturation, not as a routine.')
+            : bad('Suctioning routinely damages the airway and causes hypoxia. Wait for an indication.'),
+      },
+      {
+        id: 'preoxygenate',
+        prompt: 'Pre-oxygenate and explain the procedure.',
+        kind: 'action',
+        accept: () => ok('Pre-oxygenated. Desaturation during the pass is now less likely.'),
+      },
+      {
+        id: 'pass',
+        prompt: 'How long will the suction pass last, in seconds?',
+        kind: 'range',
+        options: { min: 1, max: 30 },
+        accept: (value) => {
+          const secs = Number(value);
+          if (secs <= 15) return ok(`A ${secs}-second pass stays within the safe limit.`);
+          return bad(`${secs} seconds is too long: keep each pass to 15 seconds or less.`);
+        },
+      },
+      {
+        id: 'reassess',
+        prompt: 'Reassess air entry and saturation.',
+        kind: 'action',
+        accept: () => ok('Reassessed: air entry and saturation checked after the pass.'),
+      },
+    ],
+  },
+  catheterisation: {
+    id: 'catheterisation',
+    label: 'Urinary catheterisation',
+    intent: 'Insert an indwelling catheter with asepsis, the correct balloon volume and a closed drainage system.',
+    steps: [
+      {
+        id: 'identify',
+        prompt: 'Confirm the patient and the indication.',
+        kind: 'choose',
+        options: ['check-id-band', 'skip'],
+        accept: (choice) =>
+          choice === 'check-id-band'
+            ? ok('Identity confirmed against the ID band and the indication recorded.')
+            : bad('Identify the patient before an invasive procedure.'),
+      },
+      {
+        id: 'gather',
+        prompt: 'Gather what you need.',
+        kind: 'multi',
+        options: ['gloves', 'chlorhexidine', 'catheter', 'dressing'],
+        accept: (choice) => {
+          const need = ['gloves', 'chlorhexidine', 'catheter', 'dressing'];
+          const missing = need.filter((x) => !(choice || []).includes(x));
+          return missing.length ? bad(`You are missing: ${missing.join(', ')}.`) : ok('Catheter set, asepsis and securement ready.');
+        },
+      },
+      {
+        id: 'asepsis',
+        prompt: 'Clean the meatus and maintain asepsis.',
+        kind: 'action',
+        accept: () => ok('Asepsis maintained throughout insertion.'),
+      },
+      {
+        id: 'balloon',
+        prompt: 'Inflate the balloon and connect the closed drainage system.',
+        kind: 'choose',
+        options: ['balloon-10', 'balloon-30', 'no-balloon'],
+        accept: (choice) =>
+          choice === 'balloon-10'
+            ? ok('10 mL in the balloon, drainage bag connected and secured below bladder level.')
+            : choice === 'balloon-30'
+              ? bad('30 mL over-inflates the balloon and injures the bladder neck.')
+              : bad('Without the balloon the catheter will fall out.'),
+      },
+    ],
+  },
+  'wound-dressing': {
+    id: 'wound-dressing',
+    label: 'Wound dressing',
+    intent: 'Clean and dress a wound without introducing infection.',
+    steps: [
+      {
+        id: 'hygiene',
+        prompt: 'Clean your hands and put on gloves.',
+        kind: 'action',
+        accept: () => ok('Hands cleaned and gloves on.'),
+      },
+      {
+        id: 'clean',
+        prompt: 'Choose how to clean the wound.',
+        kind: 'choose',
+        options: ['saline', 'alcohol', 'dry'],
+        accept: (choice) =>
+          choice === 'saline'
+            ? ok('Saline cleaning: correct for an open wound.')
+            : choice === 'alcohol'
+              ? bad('Alcohol in an open wound damages tissue and hurts. Use saline.')
+              : bad('A dry wipe leaves contamination behind. Clean with saline.'),
+      },
+      {
+        id: 'gather',
+        prompt: 'Gather the dressing.',
+        kind: 'multi',
+        options: ['gloves', 'dressing'],
+        accept: (choice) => {
+          const missing = ['gloves', 'dressing'].filter((x) => !(choice || []).includes(x));
+          return missing.length ? bad(`You are missing: ${missing.join(', ')}.`) : ok('Sterile dressing ready.');
+        },
+      },
+      {
+        id: 'document',
+        prompt: 'Document the wound and the dressing used.',
+        kind: 'action',
+        accept: () => ok('Wound and dressing documented.'),
+      },
+    ],
+  },
   oxygen: {
     id: 'oxygen',
     label: 'Oxygen therapy',
