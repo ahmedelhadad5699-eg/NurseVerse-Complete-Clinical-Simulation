@@ -94,6 +94,101 @@ export const BODY_SITES = [
   { id: 'general', label: 'General', x: 68, y: 30, w: 8, h: 24 },
 ];
 
+ * Rendering layer. Knows how to draw; knows nothing about clinical rules.
+ * Everything it shows is passed in from app.js, which reads the engine.
+ */
+
+import { SAMPLE_RATE } from './ecg.js?v=46';
+
+/** Draw the ECG strip on a canvas at standard 25 mm/s, 10 mm/mV scaling. */
+export function drawEcg(canvas, samples, opts = {}) {
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cssW = canvas.clientWidth || 340;
+  const cssH = canvas.clientHeight || 130;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  ctx.fillStyle = '#0b1220';
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  // Grid: small 1 mm, bold 5 mm. 25 mm/s across the width.
+  const mm = cssW / (opts.seconds || 6) / 25;
+  ctx.strokeStyle = 'rgba(255,90,90,0.10)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < cssW; x += mm) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, cssH);
+    ctx.stroke();
+  }
+  for (let y = 0; y < cssH; y += mm) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(cssW, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,90,90,0.22)';
+  for (let x = 0; x < cssW; x += mm * 5) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, cssH);
+    ctx.stroke();
+  }
+  for (let y = 0; y < cssH; y += mm * 5) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(cssW, y);
+    ctx.stroke();
+  }
+
+  if (!samples || !samples.length) return;
+
+  // Scale: 1 mV = 10 mm.
+  const mvToPx = mm * 10;
+  const mid = cssH * 0.62;
+  ctx.strokeStyle = opts.frozen ? '#7dd3fc' : '#22d3a6';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  const n = samples.length;
+  for (let i = 0; i < n; i += 1) {
+    const x = (i / (n - 1)) * cssW;
+    const y = mid - samples[i] * mvToPx;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  if (opts.frozen) {
+    ctx.fillStyle = 'rgba(125,211,252,0.16)';
+    ctx.fillRect(0, 0, cssW, 22);
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillText('DISPLAY FROZEN - patient still evolving', 8, 15);
+  }
+}
+
+export const BODY_SITES = [
+  { id: 'chest-r-upper', label: 'R upper', x: 34, y: 26, w: 20, h: 13 },
+  { id: 'chest-r-mid', label: 'R mid', x: 34, y: 39, w: 20, h: 13 },
+  { id: 'chest-r-lower', label: 'R lower', x: 34, y: 52, w: 20, h: 13 },
+  { id: 'chest-l-upper', label: 'L upper', x: 46, y: 26, w: 20, h: 13 },
+  { id: 'chest-l-mid', label: 'L mid', x: 46, y: 39, w: 20, h: 13 },
+  { id: 'chest-l-lower', label: 'L lower', x: 46, y: 52, w: 20, h: 13 },
+  { id: 'heart-aortic', label: 'Aortic', x: 47, y: 27, w: 6, h: 6, heart: true },
+  { id: 'heart-pulmonic', label: 'Pulmonic', x: 53, y: 27, w: 6, h: 6, heart: true },
+  { id: 'heart-tricuspid', label: 'Tricuspid', x: 47, y: 35, w: 6, h: 6, heart: true },
+  { id: 'heart-mitral', label: 'Mitral', x: 55, y: 39, w: 6, h: 6, heart: true },
+  { id: 'abdomen', label: 'Abdomen', x: 36, y: 66, w: 28, h: 16 },
+  { id: 'legs', label: 'Legs', x: 38, y: 86, w: 24, h: 10 },
+  { id: 'head-eyes', label: 'Eyes', x: 45, y: 6, w: 10, h: 8 },
+  { id: 'skin', label: 'Skin', x: 24, y: 30, w: 7, h: 24 },
+  { id: 'general', label: 'General', x: 68, y: 30, w: 8, h: 24 },
+];
+
 /** Front torso with tappable examination regions. */
 export function bodyMapHtml(activeSiteId, opts = {}) {
   const hotspots = BODY_SITES.map((s) => {
