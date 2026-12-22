@@ -6,22 +6,22 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=40';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=40';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=40';
-import { examine, siteById } from './findings.js?v=40';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=40';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=40';
-import { evaluate } from './evaluate.js?v=40';
-import { ClinicalAudio } from './audio.js?v=40';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=40';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=40';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=40';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=40';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=40';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=40';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=40';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=40';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=41';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=41';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=41';
+import { examine, siteById } from './findings.js?v=41';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=41';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=41';
+import { evaluate } from './evaluate.js?v=41';
+import { ClinicalAudio } from './audio.js?v=41';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=41';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=41';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=41';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=41';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=41';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=41';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=41';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=41';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -538,12 +538,15 @@ function renderCarePane() {
     })
     .join('');
 
+  // A 1.4 kg baby is not given a 500 mL fluid bolus or sat upright like an
+  // adult: the adult actions only appear on the cases that are adults.
+  const adultCase = app.scenario.problem !== 'apnoea';
   const actions = `
-    <button class="btn btn-line" data-act="intervention" data-kind="fluid">Fluid bolus 500 mL</button>
-    <button class="btn btn-line" data-act="intervention" data-kind="antibiotic">Give antibiotic</button>
-    <button class="btn btn-line" data-act="intervention" data-kind="position">Sit the patient upright</button>
-    <button class="btn btn-line" data-act="assess-pain">Assess pain score</button>
-    <button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>
+    ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="fluid">Fluid bolus 500 mL</button>' : ''}
+    ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="antibiotic">Give antibiotic</button>' : ''}
+    ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="position">Sit the patient upright</button>' : ''}
+    ${adultCase ? '<button class="btn btn-line" data-act="assess-pain">Assess pain score</button>' : ''}
+    ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>' : ''}
     ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'weight-dose') ? '<button class="btn btn-line" data-act="weight-dose">Check the dose against the weight</button>' : ''}
