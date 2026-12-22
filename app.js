@@ -987,6 +987,13 @@ function onProcedureFinished(run) {
 
 /* --------------------------------------------------------------- interactions */
 
+// Equipment taken to the bedside is handled by delegation: the tray is rebuilt
+// on every pane render, so a listener bound to the button itself can be lost.
+document.addEventListener('click', (ev) => {
+  const bed = ev.target.closest('[data-bs-proc]');
+  if (bed) openBedsideProcedure(bed.dataset.bsProc);
+});
+
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el) return;
