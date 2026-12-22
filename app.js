@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=30';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=30';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=30';
-import { examine, siteById } from './findings.js?v=30';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=30';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=30';
-import { evaluate } from './evaluate.js?v=30';
-import { ClinicalAudio } from './audio.js?v=30';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=30';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=30';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=30';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=30';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=30';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=30';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=30';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=32';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=32';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=32';
+import { examine, siteById } from './findings.js?v=32';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=32';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=32';
+import { evaluate } from './evaluate.js?v=32';
+import { ClinicalAudio } from './audio.js?v=32';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=32';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=32';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=32';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=32';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=32';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=32';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=32';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -523,6 +523,7 @@ function renderCarePane() {
     .concat(['pneumonia', 'retained-secretions'].includes(app.scenario.problem) ? ['suction'] : [])
     .concat(app.scenario.problem === 'cdiff' ? ['ppe-doff'] : [])
     .concat(app.scenario.problem === 'theatre-count' ? ['who-checklist'] : [])
+    .concat(app.scenario.problem === 'dialysis-hypotension' ? ['dialysis-session'] : [])
     .filter((id) => PROCEDURES[id]);
   const procCards = procIds
     .map((id) => {
@@ -545,6 +546,7 @@ function renderCarePane() {
     ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'weight-dose') ? '<button class="btn btn-line" data-act="weight-dose">Check the dose against the weight</button>' : ''}
+    ${app.scenario.problem === 'dialysis-hypotension' ? '<button class="btn btn-line" data-act="stop-uf">Stop the ultrafiltration and lay her flat</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'parent') ? '<button class="btn btn-line" data-act="explain-parent">Explain to the parent</button>' : ''}`;
 
   pane.innerHTML = `
@@ -1163,6 +1165,14 @@ document.addEventListener('click', (ev) => {
     const score = Math.round(app.engine.p.painScore ?? 0);
     app.record.recordAssessment(app.engine.p.t, 'Pain score', `${score}/10 at rest, on a 0-10 verbal scale.`);
     toast($('#toast-host'), `Pain assessed at ${score}/10 and recorded`, 'ok');
+    renderCarePane();
+  } else if (act === 'stop-uf') {
+    const p = app.engine.p;
+    const wasRunning = p.ufRate > 0;
+    p.ufRate = 0;
+    p.flags.ufStopped = true;
+    app.record.add({ simTime: p.t, source: 'trainee', kind: 'procedure', text: `Ultrafiltration stopped at ${Math.round(p.ufRemoved || 0)} mL removed. Patient laid flat with her legs up.` });
+    toast($('#toast-host'), wasRunning ? 'Ultrafiltration stopped, patient laid flat' : 'Ultrafiltration was not running', wasRunning ? 'ok' : 'warn');
     renderCarePane();
   } else if (act === 'weight-dose') {
     const kg = app.engine.p.weightKg || 0;
