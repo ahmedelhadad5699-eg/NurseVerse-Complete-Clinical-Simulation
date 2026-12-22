@@ -86,6 +86,93 @@ export class EcgGenerator {
         if (p.flags && p.flags.pvc && p.flags.pvc > 0.4) return `Sinus rhythm with PVCs, ${hr} bpm`;
         if (hr > 100) return `Sinus tachycardia, ${hr} bpm`;
         if (hr < 60) return `Sinus bradycardia, ${hr} bpm`;
+ * ECG synthesis, all monitored rhythms, and a twelve-lead approximation.
+ *
+ * Every sample is computed from the patient's state and a beat schedule; there
+ * are no recorded strips. Morphology is a teaching approximation: it shows the
+ * features a student must recognise (P waves, irregularity, width, rate,
+ * precordial progression) without claiming to be a diagnostic ECG.
+ *
+ * Rhythms: sinus, sinus tachycardia, sinus bradycardia, junctional, atrial
+ * fibrillation, atrial flutter, SVT, PVCs, ventricular tachycardia, ventricular
+ * fibrillation, asystole, and PEA (organised rhythm with no output).
+ */
+
+import { clamp, mulberry32 } from './engine.js?v=46';
+
+export const SAMPLE_RATE = 250;
+export const STRIP_SECONDS = 6;
+
+export const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+
+/** Per-lead gains for the P, QRS and T components (approximate frontal/precordial). */
+const LEAD_GAIN = {
+  I: { p: 0.7, qrs: 0.75, t: 0.6 },
+  II: { p: 1.0, qrs: 1.0, t: 1.0 },
+  III: { p: 0.6, qrs: 0.55, t: 0.5 },
+  aVR: { p: -0.8, qrs: -0.9, t: -0.7 },
+  aVL: { p: 0.3, qrs: 0.45, t: 0.3 },
+  aVF: { p: 0.8, qrs: 0.85, t: 0.8 },
+  V1: { p: 0.3, qrs: -0.55, t: -0.2 },
+  V2: { p: 0.4, qrs: -0.25, t: 0.1 },
+  V3: { p: 0.5, qrs: 0.25, t: 0.3 },
+  V4: { p: 0.6, qrs: 0.7, t: 0.5 },
+  V5: { p: 0.6, qrs: 0.85, t: 0.55 },
+  V6: { p: 0.55, qrs: 0.7, t: 0.45 },
+};
+
+const gauss = (x, mu, sigma) => Math.exp(-((x - mu) * (x - mu)) / (2 * sigma * sigma));
+
+function pShape(tau, amp = 1) {
+  return amp * 0.13 * gauss(tau, 0, 0.028);
+}
+function qrsShape(tau, wide = false) {
+  if (wide) {
+    return -0.35 * gauss(tau, -0.03, 0.026) + 1.0 * gauss(tau, 0, 0.037) - 0.5 * gauss(tau, 0.058, 0.036);
+  }
+  return -0.12 * gauss(tau, -0.022, 0.009) + 1.0 * gauss(tau, 0, 0.012) - 0.22 * gauss(tau, 0.024, 0.012);
+}
+function tShape(tau, amp = 1) {
+  return amp * 0.3 * gauss(tau, 0.24, 0.055);
+}
+
+export class EcgGenerator {
+  constructor(state, seed = 7) {
+    this.state = state;
+    this.rng = mulberry32(seed);
+    this.buffer = new Float32Array(SAMPLE_RATE * STRIP_SECONDS);
+    this.writeIndex = 0;
+    this.t = 0;
+    this.beats = [];
+    this.nextBeatAt = 0.2;
+    this.captured = [];
+    this.lead = 'II';
+  }
+
+  /** Rhythm name for the monitor, derived from the state, never from a label set by hand. */
+  rhythmLabel() {
+    const p = this.state.p;
+    const hr = Math.round(p.rhythmRate || p.hr);
+    if (p.rhythm === 'pea') return 'PEA - organised rhythm, no output';
+    switch (p.rhythm) {
+      case 'af':
+        return `Atrial fibrillation, ${hr} bpm`;
+      case 'flutter':
+        return `Atrial flutter, ${hr} bpm`;
+      case 'svt':
+        return `SVT, ${hr} bpm`;
+      case 'junctional':
+        return `Junctional rhythm, ${hr} bpm`;
+      case 'vt':
+        return `Ventricular tachycardia, ${hr} bpm`;
+      case 'vf':
+        return 'Ventricular fibrillation';
+      case 'asystole':
+        return 'Asystole';
+      default:
+        if (p.flags && p.flags.pvc && p.flags.pvc > 0.4) return `Sinus rhythm with PVCs, ${hr} bpm`;
+        if (hr > 100) return `Sinus tachycardia, ${hr} bpm`;
+        if (hr < 60) return `Sinus bradycardia, ${hr} bpm`;
         return `Sinus rhythm, ${hr} bpm`;
     }
   }
