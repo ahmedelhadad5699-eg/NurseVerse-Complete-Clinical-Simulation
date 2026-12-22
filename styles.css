@@ -347,3 +347,6 @@ textarea, select {
 .eq-lower { left: 48%; top: 80%; }
 .eq-flank { left: 22%; top: 60%; }
 .bs-proc { border-color: rgba(34, 211, 166, .55); }
+
+/* Give the page room so the bedside sheet never sits over the content. */
+body.has-sheet { padding-bottom: 68vh; }
