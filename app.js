@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=20';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=20';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=20';
-import { examine, siteById } from './findings.js?v=20';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=20';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=20';
-import { evaluate } from './evaluate.js?v=20';
-import { ClinicalAudio } from './audio.js?v=20';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=20';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=20';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=20';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=20';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=20';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=20';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=20';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=21';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=21';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=21';
+import { examine, siteById } from './findings.js?v=21';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=21';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=21';
+import { evaluate } from './evaluate.js?v=21';
+import { ClinicalAudio } from './audio.js?v=21';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=21';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=21';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=21';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=21';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=21';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=21';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=21';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
