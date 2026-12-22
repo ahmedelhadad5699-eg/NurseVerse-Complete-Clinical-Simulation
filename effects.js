@@ -120,6 +120,21 @@ export const BEDSIDE_EFFECTS = {
       };
     },
   },
+  dialysis: {
+    label: 'Dialysis session',
+    needs: [],
+    equipmentKey: 'dialysis',
+    apply(state, data = {}) {
+      const p = state.p;
+      p.ufRate = Number(data.ufRate) || 0;
+      p.flags.dialysis = true;
+      return {
+        message: `Ultrafiltration running at ${p.ufRate} mL/hour. Her pressure is now the thing to watch, not the machine.`,
+        equipment: 'dialysis',
+        record: `Haemodialysis started: ultrafiltration ${p.ufRate} mL/hour, two litres to remove.`,
+      };
+    },
+  },
   wound: {
     label: 'Wound dressing',
     needs: ['dressing'],
