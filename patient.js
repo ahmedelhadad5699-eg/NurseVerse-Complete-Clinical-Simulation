@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=30';
+import { PHOTOS } from './photos.js?v=32';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -150,14 +150,13 @@ export const DEPARTMENTS = [
   {
     id: 'dialysis',
     name: 'Dialysis Unit',
-    status: 'planned',
+    status: 'implemented',
     purpose: 'Renal replacement therapy nursing and intradialytic monitoring.',
     room: 'A row of dialysis chairs with the machines beside them, each with its own water supply and a scales at the door for the pre- and post-dialysis weight. The machines are primed before the patients arrive, and the fluid balance chart and the heparin plan are clipped to each chair.',
     staffing: ['Dialysis nurse', 'Renal registrar', 'Healthcare assistant'],
     handover: 'Handover at the machine: dry weight, fluid to remove, access and its function, heparin, and what happened during the last session.',
     equipment: ['Dialysis machine', 'Vascular access', 'Fluid balance chart', 'Scales'],
     workflow: ['Pre-dialysis assessment', 'Intradialytic monitoring', 'Post-dialysis review'],
-    needs: 'No photograph of a real dialysis unit in hand yet.',
   },
   {
     id: 'cath-lab',
@@ -794,6 +793,78 @@ export const SCENARIOS = [
       { id: 'reassess', label: 'Reassess the work of breathing after treatment', domain: 'reasoning', weight: 3 },
       { id: 'parent', label: 'Explain to the mother what is happening', domain: 'communication', weight: 2 },
       { id: 'sbar', label: 'Hand over using SBAR', domain: 'communication', weight: 3 },
+    ],
+  },
+
+  {
+    id: 'dialysis-hypotension',
+    department: 'dialysis',
+    problem: 'dialysis-hypotension',
+    photo: PHOTOS.dialysis,
+    photoCredit: 'Pexels photo 13697732, free to use under the Pexels licence',
+    title: 'Two litres to lose: the pressure that falls before the machine notices',
+    difficulty: 'Advanced',
+    minutes: 14,
+    status: 'implemented',
+    wording: { auscultation: 'the added sounds of overload at both bases' },
+    patient: {
+      name: 'Mrs. Sanaa K.',
+      age: 62,
+      sex: 'female',
+      weightKg: 70,
+      presentation: 'Her third dialysis session this week. She has two litres to lose, her dry weight is 68 kilograms and she is 70 today. She looks well and says she feels fine. Her usual sitting blood pressure is 140/80.',
+      history: ['Chronic kidney disease, on haemodialysis for two years', 'Type 2 diabetes', 'Left arteriovenous fistula'],
+      allergies: ['No known drug allergy (verify against the chart)'],
+      medications: ['Amlodipine 10 mg daily', 'Insulin glargine 20 units nightly', 'Epoetin at dialysis'],
+      profile: {
+        age: 62,
+        weightKg: 70,
+        sex: 'female',
+        hr: 78,
+        rr: 16,
+        temp: 36.7,
+        spo2: 97,
+        vol: 1.0,
+        svr: 1.0,
+        compliance: 0.95,
+        shunt: 0.04,
+        infection: 0,
+        sepsisDrive: 0,
+        sepsisRamp: 0,
+        lactate: 1.0,
+        consciousness: 0.95,
+        painScore: 1,
+        glucose: 8.1,
+      },
+    },
+    briefing:
+      'Two litres have to come off this woman and she feels well right now. Decide how fast, set it up properly, and then watch her rather than the machine: her pressure will fall while the machine is still reporting a perfect session.',
+    objectives: [
+      'Set an ultrafiltration rate she can tolerate rather than the fastest one that finishes the shift.',
+      'Assess before the needles: weight, blood pressure, access and her medication.',
+      'Observe the patient every thirty minutes, not the machine numbers.',
+      'Recognise intradialytic hypotension and stop the ultrafiltration before she collapses.',
+      'Give fluid, lay her flat, reassess, and hand over what happened.',
+    ],
+    references: [
+      'Renal Association clinical practice guideline: haemodialysis (2019) - ultrafiltration rate, intradialytic hypotension, fluid balance and dry weight.',
+      'KDIGO 2012 guideline on chronic kidney disease: assessment and management.',
+      'Intradialytic hypotension is defined as a fall in systolic pressure with symptoms requiring intervention (teaching approximation).',
+      'Clinical content requires review by a qualified clinician.',
+    ],
+    script: [
+      { at: 900, note: 'She is pale and quiet now. The machine is still reporting a normal session.' },
+      { at: 1500, note: 'Her pressure is falling. If the ultrafiltration is still running she will not stay in the chair.' },
+    ],
+    expected: [
+      { id: 'monitor', label: 'Attach the monitor and record the observations', domain: 'assessment', weight: 2 },
+      { id: 'dialysis-target', label: 'Set a tolerable ultrafiltration rate', domain: 'safety', weight: 4, critical: true },
+      { id: 'dialysis-observe', label: 'Watch the patient, not the machine', domain: 'safety', weight: 4, critical: true },
+      { id: 'dialysis-rescue', label: 'Stop the ultrafiltration when the pressure falls', domain: 'reasoning', weight: 5, critical: true },
+      { id: 'fluid', label: 'Give a fluid bolus and lay her flat', domain: 'intervention', weight: 3 },
+      { id: 'reassess', label: 'Reassess after the fluid', domain: 'reasoning', weight: 2 },
+      { id: 'note', label: 'Document the session and the event', domain: 'documentation', weight: 3 },
+      { id: 'sbar', label: 'Hand over what happened', domain: 'communication', weight: 3 },
     ],
   },
 
