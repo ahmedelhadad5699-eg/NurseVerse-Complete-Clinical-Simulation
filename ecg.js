@@ -11,7 +11,7 @@
  * fibrillation, asystole, and PEA (organised rhythm with no output).
  */
 
-import { clamp, mulberry32 } from './engine.js?v=35';
+import { clamp, mulberry32 } from './engine.js?v=36';
 
 export const SAMPLE_RATE = 250;
 export const STRIP_SECONDS = 6;
@@ -198,7 +198,7 @@ export class EcgGenerator {
       id: `ecg-${Date.now()}-${this.captured.length + 1}`,
       simTime: Math.round(this.state.p.t),
       label: this.rhythmLabel(),
-      hr: Math.round(this.state.p.hr),
+      hr: Math.round(this.state.p.rhythmRate || this.state.p.hr),
       samples: Array.from(samples),
       sampleRate: SAMPLE_RATE,
       amplitude: Math.round((max - min) * 100) / 100,
