@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=38';
+import { PHOTOS } from './photos.js?v=39';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -509,7 +509,10 @@ export const SCENARIOS = [
     photo: './bedside-photo.jpg',
     photoCredit: 'Pexels photo 20897580, free to use under the Pexels licence (placeholder: the ICU case reuses the approved ED photograph until an ICU patient photograph is sourced)',
     title: 'Ventilated and fighting the tube: retained secretions',
-    wording: { auscultation: 'the coarse secretions sitting in the large airways' },
+    wording: {
+      auscultation: 'the coarse secretions sitting in the large airways',
+      escalation: 'If the airway does not clear, the team needs to know before the patient tires.',
+    },
     difficulty: 'Advanced',
     minutes: 15,
     status: 'implemented',
@@ -879,7 +882,10 @@ export const SCENARIOS = [
     difficulty: 'Advanced',
     minutes: 12,
     status: 'implemented',
-    wording: { auscultation: 'the irregular rhythm and any added sounds at the bases' },
+    wording: {
+      auscultation: 'the irregular rhythm and any added sounds at the bases',
+      escalation: 'A patient in fast atrial fibrillation whose pressure is falling needs the team to know before she decompensates.',
+    },
     patient: {
       name: 'Mrs. Hoda N.',
       age: 68,
