@@ -418,6 +418,60 @@ export const PROCEDURES = {
     ],
   },
 
+  'who-checklist': {
+    id: 'who-checklist',
+    label: 'Theatre: the WHO surgical safety checklist',
+    intent: 'Run the checklist at the right moments, and stop the case when the count does not add up.',
+    steps: [
+      {
+        id: 'timing',
+        prompt: 'When does the time-out happen?',
+        kind: 'choose',
+        options: ['before-induction', 'before-incision', 'after-incision'],
+        accept: (choice) =>
+          choice === 'before-incision'
+            ? ok('Before the incision, with the whole team present: that is the moment everyone can still stop.', true, { timedOut: true })
+            : bad('The time-out is before the incision. Before induction nobody who matters is in the room yet, and after the incision the harm is already possible.', false, { timedOut: false }),
+      },
+      {
+        id: 'identity',
+        prompt: 'Confirm aloud: who the patient is, what the operation is, and which side.',
+        kind: 'action',
+        accept: () => ok('Name, procedure and side confirmed aloud with the team, against the notes and the consent form.', true, { identity: true }),
+      },
+      {
+        id: 'prophylaxis',
+        prompt: 'When should the prophylactic antibiotic have been given?',
+        kind: 'choose',
+        options: ['within-60-before', 'after-incision', 'on-the-ward'],
+        accept: (choice) =>
+          choice === 'within-60-before'
+            ? ok('Within sixty minutes before the incision, so the tissue level is at its peak when the skin opens.', true, { prophylaxis: true })
+            : bad('Prophylaxis belongs within sixty minutes before the incision. Given after it, the wound is already exposed.', false, { prophylaxis: false }),
+      },
+      {
+        id: 'count',
+        prompt: 'The swab count is one short. What happens now?',
+        kind: 'choose',
+        options: ['stop-and-search', 'close-then-recount', 'ask-the-surgeon-to-look'],
+        accept: (choice) =>
+          choice === 'stop-and-search'
+            ? ok('The case stops. Nobody closes until the swab is found and the count reconciles: search the field, the drapes and the bin, and image the patient if it is still missing.', true, { countStopped: true })
+            : bad('A missing swab stops the case. Closing and recounting afterwards means a swab stays inside the patient.', false, { countStopped: false }),
+      },
+      {
+        id: 'signout',
+        prompt: 'Sign-out before the patient leaves: what has to be said out loud?',
+        kind: 'choose',
+        options: ['counts-specimen-concerns', 'counts-only', 'nothing'],
+        accept: (choice) =>
+          choice === 'counts-specimen-concerns'
+            ? ok('Counts reconciled, specimen labelled with the patient identifiers, and the concerns for recovery named to the receiving nurse.', true, { signout: true })
+            : bad('Sign-out covers three things: the counts, the specimen label, and what recovery needs to watch for.', false, { signout: false }),
+      },
+    ],
+  },
+
   nebuliser: {
     id: 'nebuliser',
     label: 'Nebulised bronchodilator',
