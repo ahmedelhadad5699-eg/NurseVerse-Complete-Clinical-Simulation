@@ -83,6 +83,31 @@ export const FORMULARY = [
     },
   },
   {
+    id: 'metoprolol',
+    name: 'Metoprolol',
+    strength: '5 mg in 5 mL',
+    unit: 'mg',
+    minDose: 2.5,
+    maxDose: 5,
+    route: 'IV',
+    routes: ['IV'],
+    needsIv: false,
+    indications: ['fast-af'],
+    timing: 'Give slowly and watch the rate and the pressure together',
+    note: 'Slows the ventricular rate in fast atrial fibrillation. It also lowers the blood pressure, which matters in a patient who is already hypotensive.',
+    apply(state, dose) {
+      const p = state.p;
+      const f = dose / 5;
+      p.hr = clamp(p.hr - 26 * f, 40, 190);
+      if (p.rhythm === 'af') p.rhythmRate = clamp(p.rhythmRate - 30 * f, 50, 190);
+      p.svr = clamp(p.svr - 0.04 * f, 0.5, 1.6);
+      return {
+        message: `Metoprolol ${dose} mg given slowly. The rate should settle over the next few minutes; so will the blood pressure.`,
+        record: `Metoprolol ${dose} mg intravenously for fast atrial fibrillation.`,
+      };
+    },
+  },
+  {
     id: 'paracetamol',
     name: 'Paracetamol',
     strength: '1 g',
