@@ -362,6 +362,62 @@ export const PROCEDURES = {
     ],
   },
 
+  'ppe-doff': {
+    id: 'ppe-doff',
+    label: 'Leaving the room: doffing PPE',
+    intent: 'Take off contaminated protective equipment without taking the organism with you.',
+    steps: [
+      {
+        id: 'precaution',
+        prompt: 'Which precautions does this patient need?',
+        kind: 'choose',
+        options: ['contact', 'droplet', 'airborne', 'standard'],
+        accept: (choice) =>
+          choice === 'contact'
+            ? ok('Contact precautions: the organism spreads by touch and by spores on surfaces. Gown and gloves for every entry, dedicated equipment, and soap and water at the door.', true, { precaution: choice })
+            : bad('Not this one. Watery diarrhoea in a patient on antibiotics is contact spread, and the spores survive on surfaces and on hands.', false, { precaution: choice }),
+      },
+      {
+        id: 'gloves',
+        prompt: 'Which comes off first, the gloves or the mask?',
+        kind: 'choose',
+        options: ['gloves-first', 'mask-first', 'gown-first'],
+        accept: (choice) =>
+          choice === 'gloves-first'
+            ? ok('Gloves first: they are the most contaminated thing on you, and peeling them off inside out keeps what is on them away from your skin.', true, { glovesFirst: true })
+            : bad('The gloves come off first. Taking the mask or the gown off while still wearing contaminated gloves puts the organism on your face or your clothes.', false, { glovesFirst: false }),
+      },
+      {
+        id: 'hand-hygiene-1',
+        prompt: 'Hand hygiene after the gloves.',
+        kind: 'action',
+        accept: () => ok('Hands washed with soap and water after the gloves came off.', true, { washedAfterGloves: true }),
+      },
+      {
+        id: 'gown',
+        prompt: 'How do you take the gown off?',
+        kind: 'choose',
+        options: ['roll-away', 'pull-over-head', 'untie-and-drop'],
+        accept: (choice) =>
+          choice === 'roll-away'
+            ? ok('Gown unfastened at the front and rolled away from the body, inside out, touching only the inside.', true, { gownRolled: true })
+            : bad('The gown comes off rolled away from the body, inside out. Pulling it over the head drags the contaminated outside across your face.', false, { gownRolled: false }),
+      },
+      {
+        id: 'hand-hygiene-2',
+        prompt: 'Hand hygiene at the door, and the waste goes where?',
+        kind: 'choose',
+        options: ['soap-then-bin-inside', 'gel-then-bin-inside', 'soap-then-bin-outside'],
+        accept: (choice) =>
+          choice === 'soap-then-bin-inside'
+            ? ok('Soap and water, not alcohol gel: alcohol does not kill C. difficile spores, and washing physically removes them. Waste goes in the bin inside the room before you leave.', true, { soap: true, binInside: true })
+            : choice === 'gel-then-bin-inside'
+              ? bad('Alcohol gel does not kill C. difficile spores. Soap and water, and rub for the full twenty seconds.', false, { soap: false, binInside: true })
+              : bad('The waste leaves the room in the bin, not in your hand: it is contaminated on the outside.', false, { soap: choice.startsWith('soap'), binInside: false }),
+      },
+    ],
+  },
+
   nebuliser: {
     id: 'nebuliser',
     label: 'Nebulised bronchodilator',
