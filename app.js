@@ -6,22 +6,23 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=41';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=41';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=41';
-import { examine, siteById } from './findings.js?v=41';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=41';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=41';
-import { evaluate } from './evaluate.js?v=41';
-import { ClinicalAudio } from './audio.js?v=41';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=41';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=41';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=41';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=41';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=41';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=41';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=41';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=41';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=42';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=42';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=42';
+import { examine, siteById } from './findings.js?v=42';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=42';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=42';
+import { evaluate } from './evaluate.js?v=42';
+import { ClinicalAudio } from './audio.js?v=42';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=42';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=42';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=42';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=42';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=42';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=42';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=42';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=42';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=42';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -69,6 +70,51 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const root = () => $('#app');
 
 /* ------------------------------------------------------------------ screens */
+
+/** Fullscreen is a mode: the tap asks for it, and everything keeps working if it is refused. */
+async function toggleFullscreen() {
+  const btn = document.querySelector('[data-act="fullscreen"]');
+  if (!canFullscreen()) {
+    toast($('#toast-host'), 'This browser will not go fullscreen. The simulation still works like this.', 'warn');
+    return;
+  }
+  if (isFullscreen()) {
+    const left = await exitFullscreen();
+    if (!left) toast($('#toast-host'), 'Use the browser back gesture to leave fullscreen.', 'warn');
+    return;
+  }
+  // A history entry so the Android back gesture leaves fullscreen first instead
+  // of leaving the page. Where the browser does not allow it, the Exit button is
+  // the way out and nothing here pretends otherwise.
+  try {
+    if (!history.state || !history.state.fs) history.pushState({ fs: true }, '');
+  } catch (err) { /* no history API: the button is still there */ }
+  const entered = await enterFullscreen(document.documentElement);
+  if (!entered) {
+    toast($('#toast-host'), 'The browser refused fullscreen. The simulation still works like this.', 'warn');
+    return;
+  }
+  // The layout has to settle before anything is measured or drawn.
+  requestAnimationFrame(() => {
+    if (btn) btn.setAttribute('aria-label', 'Leave fullscreen');
+  });
+}
+
+function syncFullscreenButton() {
+  const btn = document.querySelector('[data-act="fullscreen"]');
+  if (!btn) return;
+  btn.innerHTML = isFullscreen() ? '&#10539;' : '&#9974;';
+  btn.setAttribute('aria-label', isFullscreen() ? 'Leave fullscreen' : 'Fullscreen');
+}
+
+function onViewportChange() {
+  // Orientation change or a resize: redraw what is on screen, keep the case state.
+  syncFullscreenButton();
+  if (app.screen === 'sim') {
+    renderMonitorPane();
+    renderPatientPane();
+  }
+}
 
 function render() {
   if (app.screen === 'select') renderSelect();
@@ -121,6 +167,7 @@ function renderSim() {
   root().innerHTML = `
     <header class="topbar sim-top">
       <div class="tb-left">
+        ${isFullscreen() ? '<button class="icon-btn fs-back" data-act="fullscreen" aria-label="Leave fullscreen and go back to the simulation">Exit</button>' : ''}
         <button class="icon-btn" data-act="exit" aria-label="Leave scenario">&#8592;</button>
         <div>
           <h1>${s.patient.name} - ${s.patient.age}${s.patient.sex === 'male' ? 'M' : 'F'}</h1>
@@ -132,6 +179,7 @@ function renderSim() {
         <button class="icon-btn" id="btn-pause" data-act="pause" aria-label="Pause">${app.running ? 'II' : '>'}</button>
         <button class="icon-btn" data-act="speed" aria-label="Speed">${app.speed}x</button>
         <button class="icon-btn" data-act="mute" aria-label="Sound">${app.audio.muted ? 'muted' : 'sound'}</button>
+        <button class="icon-btn fs-btn" data-act="fullscreen" aria-label="${isFullscreen() ? 'Leave fullscreen' : 'Fullscreen'}">${isFullscreen() ? '&#10539;' : '&#9974;'}</button>
       </div>
     </header>
     <main class="screen" id="screen-body">
@@ -1285,6 +1333,8 @@ document.addEventListener('click', (ev) => {
     app.audio.init();
     app.audio.setMuted(!app.audio.muted);
     el.textContent = app.audio.muted ? 'muted' : 'sound';
+  } else if (act === 'fullscreen') {
+    toggleFullscreen();
   } else if (act === 'exit') {
     clearInterval(app.timer);
     cancelAnimationFrame(app.raf);
@@ -1715,5 +1765,31 @@ function takeSupply(id) {
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+
+// Fullscreen has to survive the browser deciding to leave it on its own, and the
+// layout has to be rebuilt when the phone turns over without losing the case.
+watchFullscreen(() => {
+  syncFullscreenButton();
+  if (app.screen === 'sim') {
+    renderMonitorPane();
+    renderPatientPane();
+  }
+});
+window.addEventListener('popstate', () => {
+  if (isFullscreen()) {
+    exitFullscreen();
+    try { history.pushState({ fs: true }, ''); } catch (err) { /* ignore */ }
+  }
+});
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(onViewportChange, 150);
+});
+window.addEventListener('orientationchange', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(onViewportChange, 250);
+});
 
 render();
