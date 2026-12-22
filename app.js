@@ -6,22 +6,22 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=37';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=37';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=37';
-import { examine, siteById } from './findings.js?v=37';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=37';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=37';
-import { evaluate } from './evaluate.js?v=37';
-import { ClinicalAudio } from './audio.js?v=37';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=37';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=37';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=37';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=37';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=37';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=37';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=37';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=37';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=38';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=38';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=38';
+import { examine, siteById } from './findings.js?v=38';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=38';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=38';
+import { evaluate } from './evaluate.js?v=38';
+import { ClinicalAudio } from './audio.js?v=38';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=38';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=38';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=38';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=38';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=38';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=38';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=38';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=38';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1581,8 +1581,11 @@ function renderEval() {
   const domainRows = Object.values(r.domains)
     .map((d) => `<div class="dom"><span>${d.label}</span><div class="bar"><i style="width:${d.score}%"></i></div><b>${d.score}%</b></div>`)
     .join('');
-  const safety = r.safety.length
-    ? r.safety.map((s) => `<li><strong>${s.label}</strong> - ${s.explanation}</li>`).join('')
+  // The panel has to carry the critical checklist misses as well as the
+  // procedure errors: a student who documented the rhythm and never treated it
+  // was being told that no critical safety error had happened.
+  const safety = r.critical.length
+    ? r.critical.map((s) => `<li><strong>${s.label}</strong> - ${s.status ? `${s.status.toUpperCase()}: ` : ''}${s.explanation}</li>`).join('')
     : '<li>No critical safety errors detected.</li>';
 
   root().innerHTML = `
