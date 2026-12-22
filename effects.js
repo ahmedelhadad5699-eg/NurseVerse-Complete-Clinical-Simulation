@@ -53,17 +53,56 @@ export const BEDSIDE_EFFECTS = {
     label: 'Suction',
     needs: ['suction'],
     equipmentKey: 'suction',
-    apply(state) {
+    /**
+     * Suction is the one procedure where the order of the steps changes what
+     * happens to the patient, so the order is applied to the physiology, not
+     * only recorded:
+     *  - without an indication, the pass damages the airway and clears nothing;
+     *  - without pre-oxygenation, the patient desaturates for about a minute
+     *    and a half (the engine decays that penalty);
+     *  - with both, the secretions clear and the shunt and resistance fall.
+     * The underlying infection is untouched either way.
+     */
+    apply(state, data = {}) {
       const p = state.p;
-      // Clearing secretions improves the shunt and the work of breathing; it
-      // does not fix the underlying pneumonia.
-      p.shunt = clamp(p.shunt * 0.75, 0.01, 0.6);
+      const indicated = Boolean(data.indication) && data.indication !== 'routine';
+      const preoxygenated = Boolean(data.preoxygenated);
+      const seconds = Number(data.seconds) || 0;
+
+      if (!indicated) {
+        p.airwayResistance = clamp((p.airwayResistance ?? 1) + 0.25, 0.5, 4);
+        return {
+          message: 'Suctioned without an indication. Nothing came up, the airway is now inflamed and bleeding slightly, and the saturation has not improved.',
+          equipment: 'suction',
+          record: 'Airway suctioned without an indication: no secretions obtained, airway trauma noted.',
+        };
+      }
+
+      p.secretions = Math.max(0, (p.secretions ?? 0) * 0.15);
       p.flags.secretionsCleared = true;
-      p.airwayResistance = clamp((p.airwayResistance ?? 1) * 0.9, 0.5, 3);
+      p.shunt = clamp(p.shunt * 0.75, 0.01, 0.6);
+      p.airwayResistance = clamp(p.baseResistance ?? 1, 0.5, 4);
+
+      if (!preoxygenated) {
+        p.hypoxiaPenalty = 1;
+        return {
+          message: `Secretions cleared, but the pass was taken without pre-oxygenation: the saturation is falling now and will take about a minute and a half to recover.`,
+          equipment: 'suction',
+          record: 'Airway suctioned without pre-oxygenation: secretions cleared, transient desaturation.',
+        };
+      }
+      if (seconds > 15) {
+        p.hypoxiaPenalty = 0.45;
+        return {
+          message: `Secretions cleared, but a ${seconds}-second pass is too long: the saturation dropped and is recovering slowly.`,
+          equipment: 'suction',
+          record: `Airway suctioned with a ${seconds}-second pass: secretions cleared, prolonged pass caused desaturation.`,
+        };
+      }
       return {
-        message: 'Secretions cleared. Air entry is better and the shunt has fallen, but the underlying infection is unchanged.',
+        message: 'Secretions cleared after pre-oxygenation. Air entry is better, the shunt has fallen and the saturation is holding.',
         equipment: 'suction',
-        record: 'Airway suctioned: secretions cleared, air entry improved.',
+        record: 'Airway suctioned after pre-oxygenation: secretions cleared, air entry improved, saturation held.',
       };
     },
   },
