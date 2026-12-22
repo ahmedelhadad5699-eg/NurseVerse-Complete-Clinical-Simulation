@@ -42,6 +42,7 @@ const app = {
   held: {},
   equipment: { iv: false, oxygen: null, suction: false, catheter: false, wound: false },
   procSheet: false,
+  bedsideReading: null,
   allergiesChecked: false,
   flags: { hypoxiaLogged: false, lowGcsLogged: false },
   scriptDone: [],
@@ -202,9 +203,28 @@ function renderPatientPane() {
     </section>`;
   wireBedside();
   updateBedside($('#bedside'), app.engine, app.engine.p.t, { placement: app.placement, hitZone: app.hitZone, tool: app.tool, equipment: app.equipment });
+  restoreReading();
 }
 
 /* ------------------------------------------------------------- bedside view */
+
+/**
+ * The last thing an instrument said, kept across re-renders so a reading does
+ * not vanish the moment the pane is rebuilt.
+ */
+function setReading(html, className = 'bs-reading') {
+  app.bedsideReading = { html, className };
+  restoreReading();
+}
+
+function restoreReading() {
+  const el = $('#bs-reading');
+  if (!el) return;
+  if (app.bedsideReading) {
+    el.className = app.bedsideReading.className;
+    el.innerHTML = app.bedsideReading.html;
+  }
+}
 
 function wireBedside() {
   const stage = $('#bs-stage');
@@ -267,8 +287,8 @@ function applyToolAt(placement, zone) {
   if (app.tool === 'stethoscope') {
     const res = auscultateAt(app.engine, zone, { examine });
     if (reading) {
-      reading.className = `bs-reading ${res.tone === 'abnormal' ? 'is-abnormal' : res.tone === 'error' ? 'is-error' : ''}`;
-      reading.innerHTML = `<b>${res.label || 'Not a listening site'}</b><span>${escapeHtml(res.text)}</span>`;
+      setReading(`<b>${res.label || 'Not a listening site'}</b><span>${escapeHtml(res.text)}</span>`,
+        `bs-reading ${res.tone === 'abnormal' ? 'is-abnormal' : res.tone === 'error' ? 'is-error' : ''}`);
     }
     if (res.ok) {
       app.record.recordAssessment(app.engine.p.t, `Auscultation ${res.label}`, res.text);
@@ -282,18 +302,18 @@ function applyToolAt(placement, zone) {
   }
   if (app.tool === 'thermometer') {
     app.record.recordVitals(app.engine.p.t, { hr: v.hr, sbp: v.sbp, dbp: v.dbp, rr: v.rr, spo2: v.spo2, temp: v.temp });
-    if (reading) { reading.className = 'bs-reading'; reading.innerHTML = `<b>Temperature</b><span>${v.temp} C</span>`; }
+    if (reading) setReading(`<b>Temperature</b><span>${v.temp} C</span>`);
     toast($('#toast-host'), `Temperature ${v.temp} C recorded`, 'ok');
     return;
   }
   if (app.tool === 'glucometer') {
-    if (reading) { reading.className = 'bs-reading'; reading.innerHTML = `<b>Blood glucose</b><span>${v.glucose} mmol/L</span>`; }
+    if (reading) setReading(`<b>Blood glucose</b><span>${v.glucose} mmol/L</span>`);
     app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'observation', text: `Capillary blood glucose ${v.glucose} mmol/L.` });
     return;
   }
   if (app.tool === 'nibp') {
     app.engine.p.monitor.nibp = true;
-    if (reading) { reading.className = 'bs-reading'; reading.innerHTML = `<b>Blood pressure</b><span>${v.sbp}/${v.dbp} mmHg (MAP ${v.map})</span>`; }
+    if (reading) setReading(`<b>Blood pressure</b><span>${v.sbp}/${v.dbp} mmHg (MAP ${v.map})</span>`);
     app.record.recordVitals(app.engine.p.t, { hr: v.hr, sbp: v.sbp, dbp: v.dbp, rr: v.rr, spo2: v.spo2, temp: v.temp });
     return;
   }
@@ -724,6 +744,7 @@ function openProcedure(id, opts = {}) {
   }
   app.activeProcId = id;
   app.procSheet = !!opts.sheet;
+  document.body.classList.toggle('has-sheet', app.procSheet);
   renderProcedureModal();
 }
 
@@ -783,10 +804,14 @@ function stepBody(run, stepDef) {
         .join('')}</div><button class="btn" data-proc-multi>Confirm selection</button>`;
     case 'action':
       return `<button class="btn" data-proc-action>Perform this step</button>`;
-    case 'range':
-      return `<input type="range" id="proc-range" min="${stepDef.options.min}" max="${stepDef.options.max}" value="${Math.round((stepDef.options.min + stepDef.options.max) / 2)}" class="range">
-        <div class="range-val"><span id="range-val">${Math.round((stepDef.options.min + stepDef.options.max) / 2)}</span> L/min</div>
-        <button class="btn" data-proc-range>Confirm flow</button>`;
+    case 'range': {
+      const unit = stepDef.unit || 'L/min';
+      const mid = Math.round((stepDef.options.min + stepDef.options.max) / 2);
+      const confirmLabel = stepDef.confirmLabel || `Confirm ${unit}`;
+      return `<input type="range" id="proc-range" min="${stepDef.options.min}" max="${stepDef.options.max}" value="${mid}" class="range">
+        <div class="range-val"><span id="range-val">${mid}</span> ${unit}</div>
+        <button class="btn" data-proc-range>${confirmLabel}</button>`;
+    }
     case 'site':
       return `<div class="bodymap-wrap modal-map">${bodyMapHtml(null, { showLabels: false })}</div>
         <p class="muted">Tap a listening site on the chest.</p>`;
@@ -930,11 +955,7 @@ function onProcedureFinished(run) {
       if (kind === 'iv') app.ivAccess = true;
       app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'procedure', text: res.record });
       toast($('#toast-host'), res.message, 'ok');
-      const reading = $('#bs-reading');
-      if (reading) {
-        reading.className = 'bs-reading';
-        reading.innerHTML = `<b>${BEDSIDE_EFFECTS[kind].label}</b><span>${escapeHtml(res.message)}</span>`;
-      }
+      setReading(`<b>${BEDSIDE_EFFECTS[kind].label}</b><span>${escapeHtml(res.message)}</span>`);
       renderPatientPane();
     }
     app.bedsideProc = null;
@@ -1051,6 +1072,7 @@ document.addEventListener('click', (ev) => {
     const sheet = $('#bs-sheet');
     if (sheet) sheet.innerHTML = '';
     app.procSheet = false;
+    document.body.classList.remove('has-sheet');
     app.activeProcId = null;
   } else if (act === 'intervention') {
     doIntervention(el.dataset.kind);
