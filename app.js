@@ -6,23 +6,23 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=42';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=42';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=42';
-import { examine, siteById } from './findings.js?v=42';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=42';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=42';
-import { evaluate } from './evaluate.js?v=42';
-import { ClinicalAudio } from './audio.js?v=42';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=42';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=42';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=42';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=42';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=42';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=42';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=42';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=42';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=42';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=43';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=43';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=43';
+import { examine, siteById } from './findings.js?v=43';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=43';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=43';
+import { evaluate } from './evaluate.js?v=43';
+import { ClinicalAudio } from './audio.js?v=43';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=43';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=43';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=43';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=43';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=43';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=43';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=43';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=43';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=43';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -80,6 +80,7 @@ async function toggleFullscreen() {
   }
   if (isFullscreen()) {
     const left = await exitFullscreen();
+    if (left && app.screen === 'sim') render();
     if (!left) toast($('#toast-host'), 'Use the browser back gesture to leave fullscreen.', 'warn');
     return;
   }
@@ -95,6 +96,7 @@ async function toggleFullscreen() {
     return;
   }
   // The layout has to settle before anything is measured or drawn.
+  if (app.screen === 'sim') render();
   requestAnimationFrame(() => {
     if (btn) btn.setAttribute('aria-label', 'Leave fullscreen');
   });
@@ -1769,11 +1771,11 @@ function escapeHtml(s) {
 // Fullscreen has to survive the browser deciding to leave it on its own, and the
 // layout has to be rebuilt when the phone turns over without losing the case.
 watchFullscreen(() => {
-  syncFullscreenButton();
-  if (app.screen === 'sim') {
-    renderMonitorPane();
-    renderPatientPane();
-  }
+  // The top bar itself changes with the mode (the Exit control only exists in
+  // fullscreen), so the screen is rebuilt; the case state lives in app, not in
+  // the DOM, so nothing is lost.
+  if (app.screen === 'sim') render();
+  else syncFullscreenButton();
 });
 window.addEventListener('popstate', () => {
   if (isFullscreen()) {
