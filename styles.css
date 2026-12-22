@@ -313,3 +313,37 @@ textarea, select {
 .vent-val { font-size: .76rem; text-align: center; font-variant-numeric: tabular-nums; }
 .step-btn { width: 2rem; height: 1.9rem; border-radius: 8px; border: 1px solid rgba(148,163,184,.35); background: rgba(148,163,184,.08); color: inherit; font-size: 1rem; line-height: 1; }
 .ecg-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+
+/* ------------------------------------------------- bedside procedures sheet */
+.bs-sheet:empty { display: none; }
+.sheet-back {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  max-height: 66vh;
+  overflow: auto;
+  padding: .7rem .7rem 1.1rem;
+  background: rgba(6, 17, 30, .97);
+  border-top: 1px solid rgba(125, 211, 252, .3);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, .55);
+  z-index: 60;
+}
+.sheet-back .modal { background: transparent; border: 0; box-shadow: none; padding: 0; max-width: none; }
+.bs-equip { position: absolute; inset: 0; pointer-events: none; }
+.eq {
+  position: absolute;
+  font-size: .56rem;
+  letter-spacing: .03em;
+  padding: .14rem .38rem;
+  border-radius: 5px;
+  background: rgba(6, 20, 34, .85);
+  border: 1px solid rgba(125, 211, 252, .5);
+  color: #bae6fd;
+  white-space: nowrap;
+}
+.eq-face { left: 44%; top: 10%; }
+.eq-arm { left: 60%; top: 56%; }
+.eq-airway { left: 34%; top: 20%; }
+.eq-lower { left: 48%; top: 80%; }
+.eq-flank { left: 22%; top: 60%; }
+.bs-proc { border-color: rgba(34, 211, 166, .55); }
