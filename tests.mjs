@@ -489,6 +489,67 @@ test('the strip captured in fast AF reports the rate the monitor is showing', as
   assert.ok(Math.abs(rec.hr - monitor) <= 2, `the strip says ${rec.hr} bpm while the monitor says ${monitor}`);
 });
 
+test('the neonatal case behaves like a neonate, not like a small adult', () => {
+  const sc = scenarioById('nicu-apnoea');
+  const s = createState({ ...sc.patient.profile }, 13, sc.id);
+  for (let i = 0; i < 20; i += 1) step(s, 1);
+  assert.ok(s.v.sbp > 30 && s.v.sbp < 75, `a 1.4 kg baby has a systolic in the forties to sixties, got ${Math.round(s.v.sbp)}`);
+  assert.ok(s.v.map > 25 && s.v.map < 65, `and a mean pressure in the thirties to fifties, got ${Math.round(s.v.map)}`);
+  assert.ok(s.v.hr > 120 && s.v.hr < 190, `and a neonatal rate, got ${Math.round(s.v.hr)}`);
+  assert.ok(s.p.paco2 > 28 && s.p.paco2 < 60, `and a carbon dioxide a premature baby can live with, got ${Math.round(s.p.paco2)}`);
+});
+
+test('an apnoea takes her down and stimulation brings her back', () => {
+  const sc = scenarioById('nicu-apnoea');
+  const mk = () => createState({ ...sc.patient.profile }, 13, sc.id);
+  const ignored = mk();
+  for (let i = 0; i < 20; i += 1) step(ignored, 1);
+  const startSpo2 = ignored.v.spo2;
+  ignored.p.apnoea = true;
+  for (let i = 0; i < 90; i += 1) step(ignored, 1);
+  assert.ok(ignored.v.rr <= 6, `the chest stops moving, rate ${Math.round(ignored.v.rr)}`);
+  assert.ok(ignored.v.spo2 < startSpo2 - 8, `the saturation falls with it: ${Math.round(startSpo2)} then ${Math.round(ignored.v.spo2)}`);
+  assert.ok(ignored.v.hr < 160, `and a neonate answers with bradycardia rather than tachycardia: ${Math.round(ignored.v.hr)}`);
+  assert.ok(ignored.p.paco2 > 60, `the carbon dioxide climbs: ${Math.round(ignored.p.paco2)}`);
+
+  const rescued = mk();
+  for (let i = 0; i < 20; i += 1) step(rescued, 1);
+  rescued.p.apnoea = true;
+  for (let i = 0; i < 60; i += 1) step(rescued, 1);
+  applyBedsideEffect(rescued, 'stimulate', {});
+  for (let i = 0; i < 120; i += 1) step(rescued, 1);
+  assert.ok(rescued.v.rr > 20, `stimulation restarts the breathing: ${Math.round(rescued.v.rr)}`);
+  assert.ok(rescued.v.spo2 > 92, `and the saturation comes back: ${Math.round(rescued.v.spo2)}`);
+});
+
+test('suctioning a baby who is not breathing makes her worse, and the case says so', () => {
+  const sc = scenarioById('nicu-apnoea');
+  const s = createState({ ...sc.patient.profile }, 13, sc.id);
+  for (let i = 0; i < 20; i += 1) step(s, 1);
+  s.p.apnoea = true;
+  for (let i = 0; i < 40; i += 1) step(s, 1);
+  const before = { hr: s.v.hr, spo2: s.v.spo2 };
+  const res = applyBedsideEffect(s, 'suction-neonate', {});
+  assert.ok(/does not start the breathing/i.test(res.message), 'the feedback says what suction does and does not do');
+  for (let i = 0; i < 30; i += 1) step(s, 1);
+  assert.ok(s.v.hr < before.hr, `the rate falls further: ${Math.round(before.hr)} then ${Math.round(s.v.hr)}`);
+  assert.ok(s.v.spo2 < before.spo2, `and so does the saturation: ${Math.round(before.spo2)} then ${Math.round(s.v.spo2)}`);
+  assert.ok(s.p.apnoea, 'and she is still not breathing');
+});
+
+test('the neonatal evaluation treats a missed stimulation and a missed caffeine as critical', () => {
+  const sc = scenarioById('nicu-apnoea');
+  const s = createState({ ...sc.patient.profile }, 13, sc.id);
+  const rec = new ClinicalRecord(sc);
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const labels = r.critical.map((c) => c.label).join(' | ');
+  assert.ok(/stimulate/i.test(labels), `stimulation has to reach the safety panel: ${labels}`);
+  assert.ok(/caffeine/i.test(labels), `and so does caffeine: ${labels}`);
+  const esc = r.items.find((i) => /Escalate/i.test(i.label));
+  assert.ok(/pause|breathing/i.test(esc.explanation), `the escalation sentence is hers: ${esc.explanation}`);
+  assert.ok(!/airway/i.test(esc.explanation), 'and it is not the airway sentence');
+});
+
 test('the escalation sentence belongs to the case, not to the airway', () => {
   for (const sc of SCENARIOS) {
     const s = createState({ ...sc.patient.profile }, 71);
@@ -1046,6 +1107,7 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     'ward-uti': { minSbp: 75, maxHr: 160, minSpo2: 90, minConsc: 0.7, why: 'an untreated septic older patient deteriorates over ten minutes, but does not reach shock in that window' },
     'er-sepsis-pneumonia': { minSbp: 55, maxHr: 168, minSpo2: 85, minConsc: 0.5, why: 'the untreated septic ED case is designed to deteriorate, but stays inside a survivable teaching range' },
     'er-asthma': { minSbp: 100, maxHr: 130, minSpo2: 88, minConsc: 0.95, why: 'asthma without sepsis should not haemodynamically collapse' },
+    'nicu-apnoea': { minSbp: 35, maxHr: 190, minSpo2: 92, minConsc: 0.9, why: 'the engine alone leaves her breathing on CPAP: the apnoea is a scripted beat in the case data, asserted by its own tests' },
     'ccu-fast-af': { minSbp: 110, maxHr: 110, minSpo2: 92, minConsc: 0.9, why: 'the engine alone leaves her in sinus rhythm: the change to fast AF is a scripted beat in the case data, asserted by its own test below' },
     'dialysis-hypotension': { minSbp: 100, maxHr: 100, minSpo2: 93, minConsc: 0.85, why: 'before the session starts nothing happens to her: the fall comes from ultrafiltration, which the trainee has to start, not from doing nothing' },
     'or-count': { minSbp: 100, maxHr: 110, minSpo2: 95, minConsc: 0.2, why: 'an anaesthetised patient stays stable: the danger in theatre is the swab, not the physiology' },
