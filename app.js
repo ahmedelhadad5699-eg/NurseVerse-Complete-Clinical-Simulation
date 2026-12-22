@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=9';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=9';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=9';
-import { examine, siteById } from './findings.js?v=9';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=9';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=9';
-import { evaluate } from './evaluate.js?v=9';
-import { ClinicalAudio } from './audio.js?v=9';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=9';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=9';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=9';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=9';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=9';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=9';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=9';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=11';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=11';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=11';
+import { examine, siteById } from './findings.js?v=11';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=11';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=11';
+import { evaluate } from './evaluate.js?v=11';
+import { ClinicalAudio } from './audio.js?v=11';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=11';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=11';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=11';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=11';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=11';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=11';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=11';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -181,7 +181,7 @@ function renderPatientPane() {
   if (!pane) return;
   pane.innerHTML = `
     <section class="panel bedside-panel">
-      ${renderBedside(app.engine, { held: app.held })}
+      ${renderBedside(app.engine, { held: app.held, photo: app.scenario.photo })}
       <div class="bs-controls">
         <button class="bs-ctl" data-act="zoom" data-dir="in" aria-label="Zoom in">+</button>
         <button class="bs-ctl" data-act="zoom" data-dir="out" aria-label="Zoom out">&#8722;</button>
@@ -588,6 +588,7 @@ function renderChartPane() {
       <label class="lbl">Background<textarea id="sbar-b" rows="2"></textarea></label>
       <label class="lbl">Assessment<textarea id="sbar-a" rows="2"></textarea></label>
       <label class="lbl">Recommendation<textarea id="sbar-r" rows="2"></textarea></label>
+      <button class="btn ghost" data-act="prefill-sbar">Fill from what I did and found</button>
       <button class="btn" data-act="save-sbar">Save handover</button>
     </section>
     <section class="panel">
@@ -1121,6 +1122,14 @@ document.addEventListener('click', (ev) => {
     doIntervention(el.dataset.kind);
   } else if (act === 'save-note') {
     saveNote();
+  } else if (act === 'prefill-sbar') {
+    const draft = buildSbarDraft();
+    const set = (id, v) => { const el = $(id); if (el && !el.value.trim()) el.value = v; };
+    set('#sbar-s', draft.situation);
+    set('#sbar-b', draft.background);
+    set('#sbar-a', draft.assessment);
+    set('#sbar-r', draft.recommendation);
+    toast($('#toast-host'), 'Draft handover built from your timeline - check and edit it', 'ok');
   } else if (act === 'save-sbar') {
     saveSbar();
   } else if (act === 'end') {
@@ -1229,12 +1238,32 @@ function openMedication() {
   </div></div>`;
 }
 
+
+function buildSbarDraft() {
+  const sc = app.scenario;
+  const p = app.engine.v;
+  const s = sc.patient;
+  const done = app.record.entries.filter((e) => e.source === 'trainee' && e.kind !== 'vitals');
+  const meds = done.filter((e) => e.kind === 'medication').map((e) => e.text);
+  const acts = done.filter((e) => e.kind === 'intervention' || e.kind === 'procedure').map((e) => e.text);
+  const finds = app.record.entries.filter((e) => e.kind === 'assessment').map((e) => e.text);
+  const situation = `${s.name}, ${s.age}, ${sc.department === 'er' ? 'in the emergency department' : 'on the ward'}. ${sc.title.split(':')[0]}. Currently HR ${Math.round(p.hr)}, BP ${Math.round(p.sbp)}/${Math.round(p.dbp)}, RR ${Math.round(p.rr)}, SpO2 ${Math.round(p.spo2)}%, temperature ${p.temp.toFixed(1)} C.`;
+  const background = `${s.presentation} History: ${s.history.join('; ')}. Allergies: ${s.allergies.join('; ')}. Regular medication: ${s.medications.join('; ')}.`;
+  const assessment = finds.length || acts.length
+    ? `Findings: ${finds.length ? finds.join(' ') : 'no structured findings recorded'}. Actions taken: ${[...acts, ...meds].length ? [...acts, ...meds].join(' ') : 'none recorded'}.`
+    : 'Nothing recorded yet - no assessment or action to hand over.';
+  const recommendation = sc.objectives && sc.objectives.length
+    ? `Please review. Still needed: ${sc.objectives.slice(2).join(' ')}`
+    : 'Please review the patient and the plan.';
+  return { situation, background, assessment, recommendation };
+}
+
 function openMedicationCheck(id) {
   const drug = drugById(id);
   const sheet = $('#bs-sheet');
   if (!drug || !sheet) return;
   app.medDraft = { id, dose: drug.maxDose, route: drug.route };
-  const problem = app.scenario.id === 'er-asthma' ? 'asthma' : 'pneumonia';
+  const problem = app.scenario.problem || 'pneumonia';
   sheet.innerHTML = `<div class="sheet-back"><div class="modal">
     <div class="modal-head"><h2>${drug.name} ${drug.strength}</h2><button class="icon-btn" data-act="close-modal" aria-label="Close">x</button></div>
     <p class="muted">${drug.note}</p>
@@ -1258,7 +1287,7 @@ function giveMedication(id) {
   const routeEl = $('#med-route');
   const fb = $('#med-feedback');
   if (!drug) return;
-  const problem = app.scenario.id === 'er-asthma' ? 'asthma' : 'pneumonia';
+  const problem = app.scenario.problem || 'pneumonia';
   const check = checkFiveRights(drug, {
     dose: doseEl ? doseEl.value : drug.maxDose,
     route: routeEl ? routeEl.value : drug.route,
@@ -1335,8 +1364,15 @@ function doIntervention(kind) {
     if (!app.ivAccess) {
       toast($('#toast-host'), 'No IV access. Give it IM or site a cannula first.', 'warn');
     }
-    const name = app.scenario.id === 'er-asthma' ? 'Hydrocortisone' : 'Ceftriaxone';
-    const dose = app.scenario.id === 'er-asthma' ? '100 mg' : '2 g';
+    const ANTIBIOTIC = {
+      'er-asthma': { name: 'Hydrocortisone', dose: '100 mg' },
+      'er-sepsis-pneumonia': { name: 'Ceftriaxone', dose: '2 g' },
+      'surg-postop': { name: 'Co-amoxiclav', dose: '1.2 g' },
+      'ward-uti': { name: 'Ceftriaxone', dose: '2 g' },
+    };
+    const pick = ANTIBIOTIC[app.scenario.id] || { name: 'Ceftriaxone', dose: '2 g' };
+    const name = pick.name;
+    const dose = pick.dose;
     applyIntervention(app.engine, { type: 'antibiotic' });
     app.record.recordMedication(app.engine.p.t, { name, dose, route: app.ivAccess ? 'IV' : 'IM' });
     toast($('#toast-host'), `${name} given`, 'ok');
