@@ -520,7 +520,7 @@ function renderCarePane() {
     .concat(app.scenario.id === 'er-asthma' ? ['nebuliser'] : [])
     .concat((app.scenario.expected || []).some((e) => e.id === 'wound') ? ['wound-dressing'] : [])
     .concat(app.scenario.problem === 'urosepsis' ? ['catheterisation'] : [])
-    .concat(app.scenario.problem === 'pneumonia' ? ['suction'] : [])
+    .concat(['pneumonia', 'retained-secretions'].includes(app.scenario.problem) ? ['suction'] : [])
     .filter((id) => PROCEDURES[id]);
   const procCards = procIds
     .map((id) => {
@@ -717,7 +717,9 @@ function watchCrossings() {
     app.record.add({ simTime: app.engine.p.t, source: 'system', kind: 'event', text: `SpO2 fell below 92% (${v.spo2}%).` });
     toast($('#toast-host'), `SpO2 ${v.spo2}% - hypoxia`, 'warn');
   }
-  if (!app.flags.lowGcsLogged && v.gcs <= 13) {
+  // A sedated patient is not a deteriorating one: the low GCS is the drug, so
+  // it is not reported as a fall in consciousness.
+  if (!app.flags.lowGcsLogged && v.gcs <= 13 && !app.engine.p.sedated) {
     app.flags.lowGcsLogged = true;
     app.record.add({ simTime: app.engine.p.t, source: 'system', kind: 'event', text: `Consciousness has fallen: AVPU ${v.avpu}, GCS ${v.gcs}.` });
     toast($('#toast-host'), `Consciousness falling (GCS ${v.gcs})`, 'warn');
