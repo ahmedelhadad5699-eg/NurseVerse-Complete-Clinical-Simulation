@@ -229,7 +229,7 @@ export function recompute(state) {
     potassium: Math.round(p.potassium * 10) / 10,
     urineRate: Math.round(p.urineRate * 100) / 100,
     consciousness: Math.round(p.consciousness * 100) / 100,
-    avpu: avpuFrom(p.consciousness),
+    avpu: p.sedated ? 'sedated' : avpuFrom(p.consciousness),
     gcs: gcsFrom(p.consciousness),
     capRefill: Math.round(capRefillSeconds(p, h) * 10) / 10,
     perfusion: Math.round(perf * 100) / 100,
@@ -259,6 +259,11 @@ export function avpuFrom(c) {
   if (c > 0.6) return 'V';
   if (c > 0.35) return 'P';
   return 'U';
+}
+
+/** AVPU as it is written for a sedated patient: the score is the drug, not the brain. */
+export function avpuLabel(state) {
+  return state && state.p && state.p.sedated ? 'sedated' : avpuFrom(state && state.p ? state.p.consciousness : 1);
 }
 
 export function gcsFrom(c) {
