@@ -48,7 +48,7 @@ export function labPanel(state) {
       id: 'paco2',
       name: 'pCO2',
       value: Math.round(p.paco2),
-      unit: 'kPa',
+      unit: 'mmHg',
       low: 35,
       high: 45,
       meaning: p.paco2 > 45 ? 'Hypercapnia: ventilation is not clearing CO2. Consider the airway, the rate and the depth.' : p.paco2 < 35 ? 'Hypocapnia: the patient is over-ventilating.' : 'CO2 is within range.',
