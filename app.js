@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=15';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=15';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=15';
-import { examine, siteById } from './findings.js?v=15';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=15';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=15';
-import { evaluate } from './evaluate.js?v=15';
-import { ClinicalAudio } from './audio.js?v=15';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=15';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=15';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=15';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=15';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=15';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=15';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=15';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=16';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=16';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=16';
+import { examine, siteById } from './findings.js?v=16';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=16';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=16';
+import { evaluate } from './evaluate.js?v=16';
+import { ClinicalAudio } from './audio.js?v=16';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=16';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=16';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=16';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=16';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=16';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=16';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=16';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -513,8 +513,16 @@ function updateMonitor() {
 function renderCarePane() {
   const pane = $('[data-pane="procedures"]');
   if (!pane) return;
-  const procCards = ['auscultation', 'iv-cannulation', 'oxygen']
+  // The procedures a case needs come from the case, not from a fixed list:
+  // a post-op patient needs the wound dressed, a catheterised patient needs the
+  // catheter, and the asthma case needs the nebuliser.
+  const procIds = ['auscultation', 'iv-cannulation', 'oxygen']
     .concat(app.scenario.id === 'er-asthma' ? ['nebuliser'] : [])
+    .concat((app.scenario.expected || []).some((e) => e.id === 'wound') ? ['wound-dressing'] : [])
+    .concat(app.scenario.problem === 'urosepsis' ? ['catheterisation'] : [])
+    .concat(app.scenario.problem === 'pneumonia' ? ['suction'] : [])
+    .filter((id) => PROCEDURES[id]);
+  const procCards = procIds
     .map((id) => {
       const run = app.procedureRuns.find((p) => p.id === id);
       const state = !run ? 'Not started' : run.done ? 'Completed' : `Step ${run.stepIndex + 1} of ${PROCEDURES[id].steps.length}`;
