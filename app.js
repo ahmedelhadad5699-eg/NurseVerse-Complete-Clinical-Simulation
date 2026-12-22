@@ -103,7 +103,7 @@ async function toggleFullscreen() {
 }
 
 function syncFullscreenButton() {
-  const btn = document.querySelector('[data-act="fullscreen"]');
+  const btn = document.querySelector('.tb-right [data-act="fullscreen"]');
   if (!btn) return;
   btn.innerHTML = isFullscreen() ? '&#10539;' : '&#9974;';
   btn.setAttribute('aria-label', isFullscreen() ? 'Leave fullscreen' : 'Fullscreen');
@@ -169,7 +169,7 @@ function renderSim() {
   root().innerHTML = `
     <header class="topbar sim-top">
       <div class="tb-left">
-        ${isFullscreen() ? '<button class="icon-btn fs-back" data-act="fullscreen" aria-label="Leave fullscreen and go back to the simulation">Exit</button>' : ''}
+        ${isFullscreen() ? '<button class="icon-btn fs-back" data-act="exit-fullscreen" aria-label="Leave fullscreen and go back to the simulation">Exit</button>' : ''}
         <button class="icon-btn" data-act="exit" aria-label="Leave scenario">&#8592;</button>
         <div>
           <h1>${s.patient.name} - ${s.patient.age}${s.patient.sex === 'male' ? 'M' : 'F'}</h1>
@@ -1337,6 +1337,12 @@ document.addEventListener('click', (ev) => {
     el.textContent = app.audio.muted ? 'muted' : 'sound';
   } else if (act === 'fullscreen') {
     toggleFullscreen();
+  } else if (act === 'exit-fullscreen') {
+    // The back control inside the fullscreen view: it leaves the mode and keeps
+    // the case exactly where it was.
+    exitFullscreen().then((left) => {
+      if (left && app.screen === 'sim') render();
+    });
   } else if (act === 'exit') {
     clearInterval(app.timer);
     cancelAnimationFrame(app.raf);
