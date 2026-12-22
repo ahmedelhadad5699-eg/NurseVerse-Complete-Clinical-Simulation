@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=39';
+import { defaultVent, ventDerived } from './vent.js?v=40';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -130,6 +130,18 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // Rhythm control
     afRisk: profile.afRisk ?? false,
     afDecompensates: profile.afDecompensates ?? false,
+    // Stroke volume scales with the size of the ventricle: a 1.4 kg baby moves
+    // millilitres, not the 70 mL the adult model assumes.
+    svScale: profile.svScale ?? 1,
+    // The respiratory constants are adult ones too: dead space, tidal volume and
+    // carbon dioxide production all scale with the size of the patient.
+    deadSpace: profile.deadSpace ?? 120,
+    vtScale: profile.vtScale ?? 1,
+    vco2Scale: profile.vco2Scale ?? 1,
+    apnoea: profile.apnoea ?? false,
+    // The adult consciousness scale does not describe a neonate: tone and
+    // responsiveness are charted, not scored out of one.
+    adultNeuro: profile.adultNeuro ?? true,
     rhythm: profile.rhythm ?? 'sinus',
     rhythmRate: profile.hr ?? 76,
     irregularity: 0,
@@ -145,7 +157,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
   };
   // Start the patient in the state their sepsis drive implies, so the first
   // reading is coherent rather than a transient.
-  p.svr = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 1.3);
+  p.svr = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 3.2);
   const rng = mulberry32(seed);
   const state = {
     p,
@@ -163,7 +175,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
 function haemodynamics(p, preloadFactor = 1) {
   const preload = clamp(p.vol, 0.35, 1.2);
   // Frank-Starling: stroke volume rises with preload, then flattens.
-  let sv = 70 * p.contractility * Math.pow(preload, 1.15) * (1 - 0.25 * Math.max(0, preload - 1.05)) * clamp(preloadFactor, 0.4, 1.1);
+  let sv = 70 * (p.svScale ?? 1) * p.contractility * Math.pow(preload, 1.15) * (1 - 0.25 * Math.max(0, preload - 1.05)) * clamp(preloadFactor, 0.4, 1.1);
   const hrEff = clamp(p.hr, 30, 200);
   // Atrial fibrillation loses the atrial kick and shortens filling time, so the
   // stroke volume falls as the rate climbs. Without this a fast AF patient looks
@@ -209,7 +221,7 @@ export function recompute(state) {
   const perf = perfusionIndex(p, h);
 
   // Consciousness: driven by cerebral perfusion, oxygenation, glucose, fever.
-  let cTarget = consciousnessTarget(p, h, spo2);
+  let cTarget = p.adultNeuro === false ? 1 : consciousnessTarget(p, h, spo2);
   if (p.sedated) cTarget = Math.min(cTarget, 0.35); // sedation, not the patient's own level of alertness
   p.consciousness = p.consciousness + (cTarget - p.consciousness) * 0.06;
 
@@ -368,7 +380,7 @@ export function step(state, dt) {
   p.hr += (hrTarget - p.hr) * clamp(dt / 12, 0, 1);
 
   // Sepsis: vasodilation and capillary leak.
-  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 1.3);
+  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 3.2);
   p.svr += (svrTarget - p.svr) * clamp(dt / 30, 0, 1);
   if (p.sepsisDrive > 0.2) {
     p.vol = clamp(p.vol - 0.00035 * p.sepsisDrive * dt, 0.4, 1.3);
@@ -385,14 +397,24 @@ export function step(state, dt) {
   // Exhaustion lowers the achievable respiratory rate (see the asthma script beat).
   const fatigueFactor = p.flags && p.flags.fatigue ? 0.55 : 1;
   const rrTarget = clamp((13 + hypoxicDrive + co2Drive + acidDrive + workDrive) * fatigueFactor, 6, 38);
-  p.rr += (rrTarget - p.rr) * clamp(dt / 10, 0, 1);
+  if (p.apnoea) {
+    // Apnoea of prematurity: the drive is there, the breath is not. The rate
+    // falls to nothing, the saturation follows it down, and a neonate answers
+    // that with bradycardia rather than tachycardia. Stimulation or support is
+    // what ends it; oxygen alone does not.
+    p.rr += (0 - p.rr) * clamp(dt / 1.5, 0, 1);
+    p.hrSet = clamp((p.hrSet ?? p.hr) - 0.6 * dt, 40, 200);
+    p.hr = clamp(p.hr - 0.6 * dt, 40, 200);
+  } else {
+    p.rr += (rrTarget - p.rr) * clamp(dt / 10, 0, 1);
+  }
 
   // Tidal volume falls as compliance falls and as rate climbs (shallow breathing).
-  const vtTarget = clamp(480 * p.compliance * (1 - 0.15 * clamp((p.rr - 20) / 26, 0, 1)), 120, 700);
+  const vtTarget = clamp(480 * p.vtScale * p.compliance * (1 - 0.15 * clamp((p.rr - 20) / 26, 0, 1)), 120 * p.vtScale, 700 * p.vtScale);
   p.vt += (vtTarget - p.vt) * clamp(dt / 20, 0, 1);
 
   // Alveolar ventilation and CO2 balance.
-  let va = Math.max(0.6, (p.rr * (p.vt - 120)) / 1000); // L/min
+  let va = Math.max(0.6 * p.vtScale, (p.rr * (p.vt - p.deadSpace)) / 1000); // L/min
   if (p.vent && p.vent.on) {
     // Ventilation is delivered by the machine (plus whatever the patient triggers).
     p.vent.d = ventDerived(p, p.vent);
@@ -406,7 +428,7 @@ export function step(state, dt) {
       p.vent.highFio2Minutes = 0;
     }
   }
-  const vco2 = 0.22 * (1 + 0.25 * p.sepsisDrive + 0.1 * clamp((p.temp - 37) / 2, 0, 1));
+  const vco2 = 0.22 * p.vco2Scale * (1 + 0.25 * p.sepsisDrive + 0.1 * clamp((p.temp - 37) / 2, 0, 1));
   const paco2Target = clamp((0.863 * vco2 * 1000) / va, 18, 110);
   p.paco2 += (paco2Target - p.paco2) * clamp(dt / 45, 0, 1);
 
