@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=26';
+import { PHOTOS } from './photos.js?v=27';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -141,14 +141,13 @@ export const DEPARTMENTS = [
   {
     id: 'isolation',
     name: 'Isolation and Infection Control Unit',
-    status: 'planned',
+    status: 'implemented',
     purpose: 'Transmission-based precautions, donning and doffing, and waste handling.',
     room: 'Side rooms with the door kept shut, a PPE station on the corridor wall outside each one, and a pedal bin inside the door. A laminated sign on the door names the precaution in place. The sink for hand hygiene is immediately outside, and the clean and dirty routes through the room are marked on the floor.',
     staffing: ['Infection control nurse', 'Staff nurse', 'Domestic supervisor'],
     handover: 'Handover out of the room: the organism and the precaution in place, what was cleaned, and who is allowed in without PPE.',
     equipment: ['PPE station', 'Antimicrobial supplies', 'Pedal bin', 'Side-room ventilation'],
     workflow: ['Precaution selection', 'Donning and doffing', 'Waste handling'],
-    needs: 'No photograph of a real isolation room in hand yet.',
   },
   {
     id: 'dialysis',
@@ -577,6 +576,75 @@ export const SCENARIOS = [
       { id: 'escalation', label: 'Escalate to the team if the airway is not clear', domain: 'communication', weight: 2 },
       { id: 'note', label: 'Write a nursing note', domain: 'documentation', weight: 2 },
       { id: 'sbar', label: 'Hand over using SBAR', domain: 'communication', weight: 3 },
+    ],
+  },
+
+  {
+    id: 'isolation-cdiff',
+    department: 'isolation',
+    problem: 'cdiff',
+    photo: PHOTOS.isolation,
+    photoCredit: 'Pexels photo 7108145, free to use under the Pexels licence',
+    title: 'The organism on your gloves: C. difficile and contact precautions',
+    difficulty: 'Core',
+    minutes: 12,
+    status: 'implemented',
+    patient: {
+      name: 'Mrs. Fatma R.',
+      age: 81,
+      sex: 'female',
+      weightKg: 58,
+      presentation: 'Day three of an admission treated with antibiotics for a chest infection. Since yesterday she has had six episodes of watery diarrhoea, and she is now drowsy and has not been drinking. She is in a side room with a sign on the door.',
+      history: ['Chest infection treated with co-amoxiclav for five days', 'Hypertension', 'Mild frailty, lives alone'],
+      allergies: ['No known drug allergy (verify with the patient and the chart)'],
+      medications: ['Co-amoxiclav 625 mg three times daily (day five)'],
+      profile: {
+        age: 81,
+        weightKg: 58,
+        sex: 'female',
+        hr: 104,
+        rr: 20,
+        temp: 37.9,
+        spo2: 95,
+        vol: 0.9,
+        svr: 0.95,
+        compliance: 0.95,
+        shunt: 0.06,
+        infection: 0.25,
+        sepsisDrive: 0.1,
+        sepsisRamp: 0.2,
+        lactate: 1.8,
+        consciousness: 0.9,
+        painScore: 3,
+        glucose: 6.4,
+      },
+    },
+    briefing:
+      'Your patient has been in a side room since yesterday with watery diarrhoea after a course of antibiotics. She is dry and drowsy. The danger in this room is not only the infection she already has: it is what you carry out of the room on your own hands. Assess her, start what she needs, and leave the room properly.',
+    objectives: [
+      'Recognise that watery diarrhoea after antibiotics means C. difficile until proven otherwise, and that it needs contact precautions.',
+      'Take off the protective equipment in the right order, and wash your hands with soap and water rather than alcohol gel.',
+      'Assess for dehydration and start a fluid bolus.',
+      'Document the diarrhoea and the precautions, and hand over what the next shift has to do before entering the room.',
+    ],
+    references: [
+      'CDC Guideline for Isolation Precautions (2007, updated) - contact precautions for C. difficile, dedicated equipment, soap and water because alcohol does not kill spores.',
+      'Public Health England / UKHSA: Clostridioides difficile infection - guidance for healthcare workers, hand washing with soap and water, sporicidal cleaning.',
+      'WHO Five Moments for Hand Hygiene and the glove-use reminder: gloves do not replace hand hygiene.',
+      'Clinical content requires review by a qualified clinician.',
+    ],
+    script: [
+      { at: 240, note: 'If she stays dry, the heart rate climbs and the urine output falls: dehydration is the part that kills her this week.' },
+    ],
+    expected: [
+      { id: 'monitor', label: 'Attach monitoring and record the observations', domain: 'assessment', weight: 2 },
+      { id: 'precautions', label: 'Recognise contact precautions are needed', domain: 'safety', weight: 4, critical: true },
+      { id: 'ppe-doff', label: 'Doff the protective equipment in the right order', domain: 'safety', weight: 5, critical: true },
+      { id: 'hand-hygiene', label: 'Wash hands with soap and water, not alcohol gel', domain: 'safety', weight: 4, critical: true },
+      { id: 'fluid', label: 'Give a fluid bolus for dehydration', domain: 'intervention', weight: 3 },
+      { id: 'reassess', label: 'Reassess after the fluid', domain: 'reasoning', weight: 2 },
+      { id: 'note', label: 'Document the diarrhoea and the precautions', domain: 'documentation', weight: 3 },
+      { id: 'sbar', label: 'Hand over what the next shift must do before entering', domain: 'communication', weight: 3 },
     ],
   },
 
