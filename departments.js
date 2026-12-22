@@ -12,7 +12,7 @@
  * list comes back. Everything here is presentation; the clinical data stays in
  * patient.js.
  */
-import { DEPARTMENTS, SCENARIOS } from './patient.js?v=35';
+import { DEPARTMENTS, SCENARIOS } from './patient.js?v=36';
 
 const CSS = `
 .dept-panel { display: grid; gap: 0.6rem; }
