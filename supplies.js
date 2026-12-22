@@ -52,7 +52,7 @@ export const SUPPLY_CATEGORIES = [
       { id: 'rebreather', label: 'Non-rebreather mask', kind: 'oxygen', implemented: true },
       { id: 'venturi', label: 'Venturi mask 40%', kind: 'oxygen', implemented: true },
       { id: 'nebuliser', label: 'Nebuliser chamber', kind: 'nebuliser', implemented: true },
-      { id: 'suction', label: 'Suction catheter', kind: 'airway', implemented: false },
+      { id: 'suction', label: 'Suction catheter', kind: 'airway', implemented: true },
       { id: 'airway-adjunct', label: 'Oropharyngeal airway', kind: 'airway', implemented: false },
       { id: 'bag-valve', label: 'Bag-valve mask', kind: 'airway', implemented: false },
     ],
@@ -72,7 +72,7 @@ export const SUPPLY_CATEGORIES = [
     id: 'elimination',
     label: 'Elimination and nutrition',
     items: [
-      { id: 'catheter', label: 'Urinary catheter set', kind: 'procedure', implemented: false },
+      { id: 'catheter', label: 'Urinary catheter set', kind: 'procedure', implemented: true },
       { id: 'ng-tube', label: 'Nasogastric tube', kind: 'procedure', implemented: false },
       { id: 'fluid-chart', label: 'Intake and output chart', kind: 'chart', implemented: false },
     ],
