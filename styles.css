@@ -50,9 +50,15 @@ p { margin: 0 0 0.6rem; }
 }
 .topbar .sub { margin: 0; color: var(--muted); font-size: 0.74rem; }
 .sim-top { padding: 0.5rem 0.7rem; }
-.tb-left { display: flex; align-items: center; gap: 0.55rem; min-width: 0; }
+.tb-left { display: flex; align-items: center; gap: 0.55rem; min-width: 0; flex: 1 1 auto; }
+/* The name and the department are one line each, always. They are the only
+   thing identifying the patient, and a wrapped title running under the clock
+   and the controls is unreadable on a phone - and in fullscreen the strip is
+   the only chrome there is. */
+.tb-left > div { min-width: 0; flex: 1 1 auto; }
 .tb-left h1 { font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-right { display: flex; align-items: center; gap: 0.35rem; }
+.tb-left .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tb-right { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 auto; }
 .clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--cyan); font-size: 0.95rem; }
 
 /* layout */
