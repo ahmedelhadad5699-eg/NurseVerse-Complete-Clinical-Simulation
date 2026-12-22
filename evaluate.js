@@ -285,6 +285,29 @@ export function evaluate({ scenario, state, record, procedures }) {
       if (!given) return { status: 'missed', explanation: 'The fast rate was never treated. In a monitored patient with ischaemic pain, a sustained rate of 150 is treated, not watched.', critical: true };
       return { status: 'met', explanation: 'Metoprolol was given for rate control, and the record carries the dose and the route.' };
     },
+    'apnoea-stimulation': () => {
+      const entry = record.entries.find((x) => /stimulat/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'She was never stimulated. A baby who has stopped breathing is brought out of it by rubbing the back or the soles, not by waiting for the monitor to sort itself out.', critical: true };
+      if (/suction/i.test(entry.text) && !/stimulat/i.test(entry.text)) return { status: 'missed', explanation: 'The airway was suctioned instead of stimulating her. Suctioning does not restart breathing and it drops the rate.', critical: true };
+      return { status: 'met', explanation: 'She was stimulated when the breathing stopped, and the record says what happened next.' };
+    },
+    glucose: () => {
+      const entry = record.entries.find((x) => /glucose|heel[- ]prick/i.test(x.text));
+      if (!entry) return { status: 'missed', explanation: 'The glucose was never checked. A low glucose is one of the commonest reasons a premature baby stops breathing, and it is corrected in minutes.' };
+      return { status: 'met', explanation: 'The blood glucose was checked and recorded, which is the reversible cause to look for first.' };
+    },
+    warmth: () => {
+      const entry = record.entries.find((x) => /warm|temperature|hat/i.test(x.text) && x.kind !== 'vitals');
+      return entry
+        ? { status: 'met', explanation: 'She was kept warm, which is the other reversible trigger for apnoea in a preterm baby.' }
+        : { status: 'missed', explanation: 'Nothing was done about her temperature. A cold baby stops breathing more, and she was cool to touch.' };
+    },
+    caffeine: () => {
+      const entry = record.entries.find((x) => /caffeine/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'Caffeine citrate was started, which is what prevents the next pause rather than treating this one.' }
+        : { status: 'missed', explanation: 'Caffeine citrate was never started, so nothing was done to prevent the next apnoea.' };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
       return entry
