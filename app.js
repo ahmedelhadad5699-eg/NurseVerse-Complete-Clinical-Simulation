@@ -6,21 +6,22 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=33';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=33';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=33';
-import { examine, siteById } from './findings.js?v=33';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=33';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=33';
-import { evaluate } from './evaluate.js?v=33';
-import { ClinicalAudio } from './audio.js?v=33';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=33';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=33';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=33';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=33';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=33';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=33';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=33';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=34';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=34';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=34';
+import { examine, siteById } from './findings.js?v=34';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=34';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=34';
+import { evaluate } from './evaluate.js?v=34';
+import { ClinicalAudio } from './audio.js?v=34';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=34';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=34';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=34';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=34';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=34';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=34';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=34';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=34';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1009,7 +1010,17 @@ function noteVentRead() {
 }
 
 function onProcedureFinished(run) {
-  const kindFor = { 'iv-cannulation': 'iv', oxygen: 'oxygen', suction: 'suction', catheterisation: 'catheter', 'wound-dressing': 'wound', 'dialysis-session': 'dialysis' };
+  // One registry says how each procedure records itself (see procedure-records.js):
+  // an effect on the patient, a written entry, or a custom handler below.
+  const spec = PROCEDURE_RECORDS[run.id] || null;
+  const kindFor = {
+    'iv-cannulation': 'iv',
+    oxygen: spec && spec.effect,
+    suction: spec && spec.effect,
+    catheterisation: spec && spec.effect,
+    'wound-dressing': spec && spec.effect,
+    'dialysis-session': spec && spec.effect,
+  };
   // A procedure records the same thing whether it was started from the bedside
   // sheet or from the care tab: the effect, the equipment and the timeline entry
   // belong to the procedure, not to the route the student took to reach it.
@@ -1029,11 +1040,8 @@ function onProcedureFinished(run) {
   if (app.tab === 'procedures') renderCarePane();
   // Procedures that change nothing physiological still have to be recorded, or
   // the timeline claims nothing happened while the evaluation says it did.
-  if (!kind && ['ppe-doff', 'who-checklist'].includes(run.id)) {
-    const summary = run.id === 'ppe-doff'
-      ? 'Left the isolation room: protective equipment removed, hands washed, waste left in the bin inside the room.'
-      : 'WHO surgical safety checklist completed: time-out, prophylaxis timing, counts and sign-out.';
-    app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'procedure', text: summary });
+  if (!kind && spec && spec.record) {
+    app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'procedure', text: spec.record });
   }
   if (!kind && run.id === 'iv-cannulation' && run.data.flashback) {
     app.ivAccess = true;
