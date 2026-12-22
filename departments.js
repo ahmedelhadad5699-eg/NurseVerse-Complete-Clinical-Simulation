@@ -7,6 +7,14 @@
  * plain status list, so a trainee can see what the department is like before
  * starting the case.
  *
+ * Department panel.
+ *
+ * The department registry in patient.js carries the room, the staffing, the
+ * handover and the equipment for all eighteen departments of the master
+ * directive. This module draws them on the case-select screen, in place of the
+ * plain status list, so a trainee can see what the department is like before
+ * starting the case.
+ *
  * It mounts itself rather than being called from app.js: the app re-renders the
  * select screen on every navigation, so the panel re-attaches when the plain
  * list comes back. Everything here is presentation; the clinical data stays in
