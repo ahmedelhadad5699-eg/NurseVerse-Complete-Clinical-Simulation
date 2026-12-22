@@ -13,7 +13,7 @@
  *    which is an approximation drawn over this particular photograph.
  */
 
-import { clamp } from './engine.js?v=4';
+import { clamp } from './engine.js?v=8';
 
 export const PHOTO_URL =
   'https://images.pexels.com/photos/20897580/pexels-photo-20897580.jpeg?auto=compress&cs=tinysrgb&w=900';
@@ -141,6 +141,7 @@ export function renderBedside(state, opts = {}) {
       <button class="bs-tool" data-tool="glucometer"><span>Glucometer</span></button>
       <button class="bs-tool" data-tool="nibp"><span>BP cuff</span></button>
       ${equipmentButtons(opts.held)}
+      <button class="bs-tool bs-proc" data-bs-med="1"><span>Medication</span></button>
     </div>
     <div class="bs-reading" id="bs-reading">Select an instrument, then touch the patient.</div>
   </div>`;
