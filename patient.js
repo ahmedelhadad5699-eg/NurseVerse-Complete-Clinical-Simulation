@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=34';
+import { PHOTOS } from './photos.js?v=35';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -35,14 +35,13 @@ export const DEPARTMENTS = [
   {
     id: 'ccu',
     name: 'Coronary Care Unit',
-    status: 'planned',
+    status: 'implemented',
     purpose: 'Acute coronary syndromes, arrhythmias and post-reperfusion monitoring.',
     room: 'Six monitored beds with the monitor screens repeated at the central desk. Defibrillator and a paced rhythm trolley at the near end, a 12-lead ECG machine on the wall bracket, and the crash trolley by the door. Curtains rather than doors, so every rhythm is watched.',
     staffing: ['Cardiology registrar', 'CCU nurse', 'Healthcare assistant'],
     handover: 'Chest pain handover: onset and timing, ECG changes, troponin trend, and the reperfusion plan.',
     equipment: ['12-lead ECG', 'Cardiac monitor', 'Defibrillator', 'Infusion pumps', 'Troponin analyser'],
     workflow: ['Chest pain pathway', 'Rhythm monitoring', 'Reperfusion handover'],
-    needs: 'No photograph of a real CCU in hand yet.',
   },
   {
     id: 'medical-ward',
@@ -865,6 +864,77 @@ export const SCENARIOS = [
       { id: 'reassess', label: 'Reassess after the fluid', domain: 'reasoning', weight: 2 },
       { id: 'note', label: 'Document the session and the event', domain: 'documentation', weight: 3 },
       { id: 'sbar', label: 'Hand over what happened', domain: 'communication', weight: 3 },
+    ],
+  },
+
+  {
+    id: 'ccu-fast-af',
+    department: 'ccu',
+    problem: 'fast-af',
+    photo: PHOTOS.nawal,
+    photoCredit: 'Pexels photo 6129678, free to use under the Pexels licence (placeholder until a coronary care photograph is sourced)',
+    title: 'She was talking to me a minute ago: fast atrial fibrillation',
+    difficulty: 'Advanced',
+    minutes: 12,
+    status: 'implemented',
+    wording: { auscultation: 'the irregular rhythm and any added sounds at the bases' },
+    patient: {
+      name: 'Mrs. Hoda N.',
+      age: 68,
+      sex: 'female',
+      weightKg: 74,
+      presentation: 'Admitted two hours ago with central chest pain that has settled. She has been talking to you normally. Her monitor shows a sinus rhythm at 88 and her pressure is 142/86.',
+      history: ['Hypertension', 'Hyperlipidaemia', 'No previous arrhythmia'],
+      allergies: ['No known drug allergy (verify against the chart)'],
+      medications: ['Aspirin 300 mg loading dose given', 'Atorvastatin 80 mg nightly'],
+      profile: {
+        age: 68,
+        weightKg: 74,
+        sex: 'female',
+        hr: 88,
+        rr: 18,
+        temp: 36.8,
+        spo2: 96,
+        vol: 0.98,
+        svr: 1.05,
+        compliance: 0.95,
+        shunt: 0.04,
+        infection: 0.02,
+        sepsisDrive: 0,
+        sepsisRamp: 0,
+        lactate: 1.2,
+        consciousness: 0.97,
+        painScore: 2,
+        glucose: 6.8,
+      },
+    },
+    briefing:
+      'She is stable and talking to you. While you are with her the rhythm changes on the monitor: it goes irregular and fast, and she says she feels odd. See it, capture it, work out what it is, and treat it before the pressure goes.',
+    objectives: [
+      'Notice the rhythm change on the monitor rather than discovering it at the end of the shift.',
+      'Capture and save an ECG strip with an interpretation.',
+      'Recognise fast atrial fibrillation and why it matters in a patient with ischaemic chest pain.',
+      'Treat the rate with the right drug and dose, and know it will lower the pressure too.',
+      'Reassess the rate and the pressure after treatment, and escalate if she becomes unstable.',
+    ],
+    references: [
+      'NICE NG106 / ESC 2020 atrial fibrillation guideline: rate control in acute AF, and electrical or pharmacological management when unstable.',
+      'Resuscitation Council UK: an unstable patient with a tachyarrhythmia is treated by synchronised cardioversion, not by drugs alone.',
+      'Metoprolol 2.5-5 mg intravenously is a standard first-line rate-control dose in a monitored patient (teaching approximation, BNF).',
+      'Clinical content requires review by a qualified clinician.',
+    ],
+    script: [
+      { at: 75, rhythm: 'af', note: 'The rhythm changes while she is talking to you: irregular and fast.' },
+      { at: 240, note: 'If the rate is not treated she stays fast, the pressure falls and she becomes symptomatic.' },
+    ],
+    expected: [
+      { id: 'monitor', label: 'Attach the monitor and watch the rhythm', domain: 'assessment', weight: 2 },
+      { id: 'ecg-capture', label: 'Capture and save an ECG strip with an interpretation', domain: 'assessment', weight: 4, critical: true },
+      { id: 'rhythm-note', label: 'Record what the rhythm is and what it means', domain: 'reasoning', weight: 3 },
+      { id: 'rate-control', label: 'Treat the rate with metoprolol at the right dose', domain: 'intervention', weight: 5, critical: true },
+      { id: 'reassess', label: 'Reassess the rate and the pressure after treatment', domain: 'reasoning', weight: 3 },
+      { id: 'escalation', label: 'Escalate if she becomes unstable', domain: 'communication', weight: 2 },
+      { id: 'sbar', label: 'Hand over using SBAR', domain: 'communication', weight: 3 },
     ],
   },
 
