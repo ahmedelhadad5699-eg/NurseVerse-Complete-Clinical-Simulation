@@ -1009,7 +1009,7 @@ function noteVentRead() {
 }
 
 function onProcedureFinished(run) {
-  const kindFor = { 'iv-cannulation': 'iv', oxygen: 'oxygen', suction: 'suction', catheterisation: 'catheter', 'wound-dressing': 'wound' };
+  const kindFor = { 'iv-cannulation': 'iv', oxygen: 'oxygen', suction: 'suction', catheterisation: 'catheter', 'wound-dressing': 'wound', 'dialysis-session': 'dialysis' };
   // A procedure records the same thing whether it was started from the bedside
   // sheet or from the care tab: the effect, the equipment and the timeline entry
   // belong to the procedure, not to the route the student took to reach it.
@@ -1027,6 +1027,14 @@ function onProcedureFinished(run) {
     app.bedsideProc = null;
   }
   if (app.tab === 'procedures') renderCarePane();
+  // Procedures that change nothing physiological still have to be recorded, or
+  // the timeline claims nothing happened while the evaluation says it did.
+  if (!kind && ['ppe-doff', 'who-checklist'].includes(run.id)) {
+    const summary = run.id === 'ppe-doff'
+      ? 'Left the isolation room: protective equipment removed, hands washed, waste left in the bin inside the room.'
+      : 'WHO surgical safety checklist completed: time-out, prophylaxis timing, counts and sign-out.';
+    app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'procedure', text: summary });
+  }
   if (!kind && run.id === 'iv-cannulation' && run.data.flashback) {
     app.ivAccess = true;
     app.record.recordIntervention(app.engine.p.t, 'Peripheral IV cannula sited in the right forearm (20G) and secured.');
