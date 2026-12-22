@@ -489,6 +489,17 @@ test('the strip captured in fast AF reports the rate the monitor is showing', as
   assert.ok(Math.abs(rec.hr - monitor) <= 2, `the strip says ${rec.hr} bpm while the monitor says ${monitor}`);
 });
 
+test('documenting the rhythm and not treating it is reported as a critical miss', () => {
+  const sc = scenarioById('ccu-fast-af');
+  const s = createState({ ...sc.patient.profile }, 61);
+  const rec = new ClinicalRecord(sc);
+  rec.recordEcg(150, { label: 'ECG', hr: 150, interpretation: 'Atrial fibrillation', note: 'Irregular, no P waves', lead: 'II' });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const labels = r.critical.map((c) => c.label).join(' | ');
+  assert.ok(/metoprolol/i.test(labels), `the untreated rate has to reach the safety panel, got: ${labels}`);
+  assert.ok(r.critical.some((c) => c.status === 'missed'), 'and it has to read as missed, not as a technique note');
+});
+
 test('the coronary care evaluation needs the strip, the name and the drug', () => {
   const sc = scenarioById('ccu-fast-af');
   const run = ({ ecg, note, metoprolol }) => {
