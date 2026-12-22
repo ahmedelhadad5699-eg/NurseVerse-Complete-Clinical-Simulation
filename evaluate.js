@@ -345,7 +345,13 @@ export function evaluate({ scenario, state, record, procedures }) {
   // On a ventilator the airway and the inspired oxygen are managed by the
   // machine, so "no oxygen was applied" is not a finding: what matters is
   // whether the airway was cleared.
-  if (!ventilated && hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
+  // A saturation that fell because the patient stopped breathing, and came back
+  // when she was made to breathe again, is not hypoxaemia left untreated: the
+  // cause was treated. Oxygen would not have been the answer to an apnoea.
+  const causeTreated = Boolean(hypoxiaEntry) && Boolean(state.v) && state.v.spo2 >= 92
+    && record.entries.some((x) => x.simTime - hypoxiaEntry.simTime <= 180
+      && /stimulat|nebulis|sit the patient|airway cleared|suctioned and cleared|reposition/i.test(x.text));
+  if (!ventilated && !causeTreated && hypoxiaEntry && (firstOxygen === null || firstOxygen - hypoxiaEntry.simTime > 180)) {
     safety.push({
       id: 'hypoxia-delay',
       label: 'Hypoxaemia left untreated',
