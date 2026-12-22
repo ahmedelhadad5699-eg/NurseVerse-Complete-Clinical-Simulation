@@ -133,7 +133,7 @@ export function checkFiveRights(drug, { dose, route, patientIdentified, allergie
 
   if (!drug.routes.includes(route)) {
     problems.push(`Right route: ${drug.name} is not given by ${route}.`);
-  } else if (drug.needsIv && !ivAccess) {
+  } else if ((drug.needsIv || route === 'IV') && !ivAccess) {
     problems.push('Right route: there is no IV access, so an IV drug cannot be given. Site a cannula first.');
   }
 
