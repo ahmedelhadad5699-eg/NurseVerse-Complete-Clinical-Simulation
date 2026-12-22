@@ -129,6 +129,7 @@ export function renderBedside(state, opts = {}) {
           <path d="M 43 43 q 11 7 9 13" stroke="#cfe0ea" stroke-width="3.4" fill="none" stroke-linecap="round"/>
         </svg>
       </div>
+      <div class="bs-equip" id="bs-equip"></div>
       <div class="bs-scope" id="bs-scope">
         <svg id="bs-scope-svg" viewBox="0 0 120 120" width="120" height="120"></svg>
         <span class="bs-scope-lab" id="bs-scope-lab">anatomy view</span>
@@ -139,12 +140,32 @@ export function renderBedside(state, opts = {}) {
       <button class="bs-tool" data-tool="thermometer"><span>Thermometer</span></button>
       <button class="bs-tool" data-tool="glucometer"><span>Glucometer</span></button>
       <button class="bs-tool" data-tool="nibp"><span>BP cuff</span></button>
+      ${equipmentButtons(opts.held)}
     </div>
     <div class="bs-reading" id="bs-reading">Select an instrument, then touch the patient.</div>
   </div>`;
 }
 
-/** Per-frame update: breathing, colour, chestpiece, inset, alarms. */
+/**
+ * Equipment the trainee has taken from the supplies menu. Only what is in the
+ * hand appears at the bedside, so nothing can be performed with equipment that
+ * was never fetched.
+ */
+export function equipmentButtons(held = {}) {
+  const rows = [
+    ['iv', ['cannula-20'], 'IV cannula'],
+    ['oxygen', ['nasal', 'mask', 'rebreather', 'venturi'], 'Oxygen'],
+    ['suction', ['suction'], 'Suction'],
+    ['catheter', ['catheter'], 'Catheter'],
+    ['wound', ['dressing'], 'Wound dressing'],
+  ];
+  return rows
+    .filter(([, needs]) => needs.some((id) => held && held[id]))
+    .map(([kind, , label]) => `<button class="bs-tool bs-proc" data-bs-proc="${kind}"><span>${label}</span></button>`)
+    .join('');
+}
+
+/** Per-frame update: breathing, colour, chestpiece, inset, alarms, equipment. */
 export function updateBedside(root, state, simTime, ui) {
   if (!root) return;
   const q = (s) => root.querySelector(s);
@@ -179,6 +200,19 @@ export function updateBedside(root, state, simTime, ui) {
     bar.innerHTML = worst
       ? `<span class="pulse"></span><b>${worst.text}</b><span class="rest">${alarms.slice(1).map((a) => a.text).join(' · ')}</span>`
       : `<span class="ok">No active alarms</span>`;
+  }
+
+  const equip = q('#bs-equip');
+  if (equip) {
+    const e = (ui && ui.equipment) || {};
+    const chips = [];
+    if (e.oxygen) chips.push(`<span class="eq eq-face">O2 ${e.oxygen}</span>`);
+    if (e.iv) chips.push('<span class="eq eq-arm">IV 20G</span>');
+    if (e.suction) chips.push('<span class="eq eq-airway">Suctioned</span>');
+    if (e.catheter) chips.push('<span class="eq eq-lower">Catheter</span>');
+    if (e.wound) chips.push('<span class="eq eq-flank">Dressing</span>');
+    const html = chips.join('');
+    if (equip.innerHTML !== html) equip.innerHTML = html;
   }
 
   if (ui && ui.placement) {
