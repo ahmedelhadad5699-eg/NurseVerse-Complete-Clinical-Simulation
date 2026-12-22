@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=21';
+import { PHOTOS } from './photos.js?v=22';
 /**
  * Departments, patient profiles and scenario data.
  *
@@ -24,14 +24,13 @@ export const DEPARTMENTS = [
   {
     id: 'icu',
     name: 'Intensive Care Unit',
-    status: 'planned',
+    status: 'implemented',
     purpose: 'Ventilated and haemodynamically unstable patients needing one-to-one nursing.',
     room: 'Single rooms arranged in a horseshoe around a central station so every bed is visible from the desk. Each bed space has a ventilator, two infusion pumps on a pole, an arterial line transducer, a syringe driver and a monitor on an arm that swings over the patient. Suction is built into the wall at every bed and the drug cupboard is locked at the station.',
     staffing: ['Intensivist on rounds', 'Critical care nurse one to one', 'Healthcare assistant', 'Respiratory therapist'],
     handover: 'Shift handover at the bedside, using A-E with the ventilator settings, sedation, infusions, lines, and the plan for the next shift.',
     equipment: ['Ventilator', 'Arterial line', 'Infusion pumps', 'Syringe driver', 'Suction', 'Capnography'],
     workflow: ['Shift handover', 'Ventilator check', 'Sedation review', 'ABCDE bundle'],
-    needs: 'No photograph of a real ICU room is in hand yet.',
   },
   {
     id: 'ccu',
@@ -502,7 +501,85 @@ export const SCENARIOS = [
       { id: 'note', label: 'Write a nursing note', domain: 'documentation', weight: 3 },
       { id: 'sbar', label: 'Hand over using SBAR', domain: 'communication', weight: 2 },
     ],
+  },  {
+    id: 'icu-ventilated',
+    department: 'icu',
+    problem: 'retained-secretions',
+    photo: './bedside-photo.jpg',
+    photoCredit: 'Pexels photo 20897580, free to use under the Pexels licence (placeholder: the ICU case reuses the approved ED photograph until an ICU patient photograph is sourced)',
+    title: 'Ventilated and fighting the tube: retained secretions',
+    difficulty: 'Advanced',
+    minutes: 15,
+    status: 'implemented',
+    patient: {
+      name: 'Mr. Kamal S.',
+      age: 57,
+      sex: 'male',
+      weightKg: 82,
+      presentation: 'Day two in intensive care after an emergency laparotomy. Intubated and ventilated, sedated, with an arterial line in the right radial artery. The nurse handing over says the peak pressures have been climbing all morning and the saturation is drifting down.',
+      history: ['Emergency laparotomy two days ago for a perforated bowel', 'Type 2 diabetes', 'Former smoker'],
+      allergies: ['Penicillin - rash (verify with the patient and the chart)'],
+      medications: ['Propofol infusion 2 mg/kg/h', 'Morphine infusion 1 mg/h', 'Noradrenaline 0.05 microgram/kg/min'],
+      profile: {
+        age: 57,
+        weightKg: 82,
+        sex: 'male',
+        hr: 104,
+        rr: 18,
+        temp: 38.2,
+        spo2: 92,
+        vol: 0.94,
+        svr: 0.92,
+        compliance: 0.7,
+        airwayResistance: 1.45,
+        shunt: 0.28,
+        infection: 0.3,
+        sepsisDrive: 0.15,
+        sepsisRamp: 0.15,
+        lactate: 2.0,
+        consciousness: 0.3,
+        sedated: true,
+        painScore: 2,
+        glucose: 9.1,
+        secretions: 0.55,
+        fio2: 0.4,
+        vent: { on: true, tube: true, mode: 'ac-vc', fio2: 0.4, peep: 5, rate: 16, vt: 480 },
+      },
+    },
+    briefing:
+      'Your patient is ventilated and sedated. The peak pressures are climbing and the saturation is drifting down. Work out why before you touch anything: look at the ventilator settings, the sedation, the arterial line and the chest, then clear the airway in the right order and reassess.',
+    objectives: [
+      'Find and read the ventilator settings: mode, FiO2, PEEP, rate, tidal volume and the peak pressure.',
+      'Check the sedation level and whether the patient is comfortable on the tube.',
+      'Check the arterial line: trace, mean pressure and whether it is zeroed and level.',
+      'Auscultate the chest and recognise coarse secretions rather than a new infection.',
+      'Suction for a stated indication, after pre-oxygenation, with a pass of fifteen seconds or less.',
+      'Reassess the pressures, the saturation and the work of breathing after the pass, and escalate if it has not helped.',
+    ],
+    references: [
+      'AARC clinical practice guideline: endotracheal suctioning of mechanically ventilated patients (2010, reviewed) - pre-oxygenation, pass duration of 15 seconds or less, suction only when indicated.',
+      'Peak airway pressure rising with retained secretions is a standard ventilator observation (teaching approximation).',
+      'Institute for Healthcare Improvement ventilator bundle: elevation of the head of the bed, sedation review, peptic ulcer and thrombosis prophylaxis.',
+      'Clinical content requires review by a qualified clinician.',
+    ],
+    script: [
+      { at: 180, note: 'The secretions are not clearing on their own: the saturation drifts down and the peak pressure climbs.' },
+      { at: 420, note: 'By now the shunt has risen further. Suctioning late costs more than suctioning when it was first indicated.' },
+    ],
+    expected: [
+      { id: 'monitor', label: 'Attach the monitor and read the saturation', domain: 'assessment', weight: 2 },
+      { id: 'vent-check', label: 'Read the ventilator settings and the peak pressure', domain: 'assessment', weight: 3 },
+      { id: 'sedation', label: 'Assess the sedation level and comfort on the tube', domain: 'assessment', weight: 2 },
+      { id: 'art-line', label: 'Check the arterial line trace and mean pressure', domain: 'assessment', weight: 2 },
+      { id: 'auscultation', label: 'Auscultate the chest at more than one site', domain: 'assessment', weight: 3 },
+      { id: 'suction', label: 'Suction for an indication, after pre-oxygenation, in fifteen seconds or less', domain: 'intervention', weight: 5, critical: true },
+      { id: 'reassess', label: 'Reassess the pressures and the saturation after the pass', domain: 'reasoning', weight: 3 },
+      { id: 'escalation', label: 'Escalate to the team if the airway is not clear', domain: 'communication', weight: 2 },
+      { id: 'note', label: 'Write a nursing note', domain: 'documentation', weight: 2 },
+      { id: 'sbar', label: 'Hand over using SBAR', domain: 'communication', weight: 3 },
+    ],
   },
+
 ];
 
 export function scenarioById(id) {
