@@ -6,21 +6,21 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=16';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=16';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=16';
-import { examine, siteById } from './findings.js?v=16';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=16';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=16';
-import { evaluate } from './evaluate.js?v=16';
-import { ClinicalAudio } from './audio.js?v=16';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=16';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=16';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=16';
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=16';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=16';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=16';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=16';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=18';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=18';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=18';
+import { examine, siteById } from './findings.js?v=18';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=18';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=18';
+import { evaluate } from './evaluate.js?v=18';
+import { ClinicalAudio } from './audio.js?v=18';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=18';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=18';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=18';
+import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js?v=18';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=18';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=18';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=18';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1534,47 +1534,41 @@ function takeSupply(id) {
     toast($('#toast-host'), `${item.label}: not built yet`, 'warn');
     return;
   }
-  if (['consumable', 'procedure', 'airway', 'oxygen'].includes(item.kind)) {
-    app.held[id] = true;
-    toast($('#toast-host'), `${item.label} taken to the bedside`, 'ok');
-    openSupplies();
-    return;
-  }
-  $('#modal-host').innerHTML = '';
+  // The sheet stays open for every kind of item so a set is collected in one go;
+  // anything taken is marked, and the student closes the sheet when done.
+  app.held[id] = true;
+  let openedElsewhere = false;
+
   if (item.kind === 'tool') {
     app.tool = id === 'nibp' ? 'nibp' : id;
     document.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('is-on', x.dataset.tool === app.tool));
     toast($('#toast-host'), `${item.label} ready - touch the patient`, 'ok');
-    return;
-  }
-  if (item.kind === 'monitor') {
+  } else if (item.kind === 'monitor') {
     if (id === 'spo2') { app.engine.p.monitor.spo2 = true; toast($('#toast-host'), 'Pulse oximeter attached', 'ok'); }
     if (id === 'ecg-leads') { app.engine.p.monitor.ecg = true; toast($('#toast-host'), 'ECG leads attached', 'ok'); }
     renderMonitorPane();
-    return;
-  }
-  if (item.kind === 'oxygen') {
-    // At the bedside the device is set up with the patient in view; the care tab
-    // still gets the full modal.
+  } else if (item.kind === 'oxygen') {
+    openedElsewhere = true;
     if (app.tab === 'patient') openBedsideProcedure('oxygen');
     else openProcedure('oxygen');
-    return;
-  }
-  if (item.kind === 'nebuliser') {
+  } else if (item.kind === 'nebuliser') {
+    openedElsewhere = true;
     if (app.scenario.id === 'er-asthma') openProcedure('nebuliser');
-    else toast($('#toast-host'), 'Nebuliser is for the asthma patient in this build', 'warn');
-    return;
-  }
-  if (item.kind === 'drug') {
+    else { toast($('#toast-host'), 'Nebuliser is for the asthma patient in this build', 'warn'); openedElsewhere = false; }
+  } else if (item.kind === 'drug') {
+    openedElsewhere = true;
     doIntervention('antibiotic');
-    return;
-  }
-  if (id === 'hand-rub' || item.kind === 'ppe') {
+  } else if (item.kind === 'procedure' && item.procedure) {
+    openedElsewhere = true;
+    openProcedure(item.procedure);
+  } else if (id === 'hand-rub' || item.kind === 'ppe') {
     app.record.add({ simTime: app.engine.p.t, source: 'trainee', kind: 'event', text: `${item.label} used before patient contact.` });
     toast($('#toast-host'), `${item.label} - recorded`, 'ok');
-    return;
+  } else {
+    toast($('#toast-host'), `${item.label} taken to the bedside`, 'ok');
   }
-  toast($('#toast-host'), `${item.label} selected`, 'ok');
+
+  if (!openedElsewhere) openSupplies();
 }
 
 function escapeHtml(s) {
