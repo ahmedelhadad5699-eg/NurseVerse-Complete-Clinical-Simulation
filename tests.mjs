@@ -537,6 +537,24 @@ test('suctioning a baby who is not breathing makes her worse, and the case says 
   assert.ok(s.p.apnoea, 'and she is still not breathing');
 });
 
+test('a desaturation that came back when she was stimulated is not hypoxaemia left untreated', () => {
+  const sc = scenarioById('nicu-apnoea');
+  const s = createState({ ...sc.patient.profile }, 13, sc.id);
+  s.p.monitor = { ecg: true, spo2: true, nibp: true };
+  const rec = new ClinicalRecord(sc);
+  rec.add({ simTime: 60, source: 'system', kind: 'event', text: 'SpO2 fell below 92% (89%).' });
+  rec.add({ simTime: 75, source: 'trainee', kind: 'intervention', text: 'Apnoea: tactile stimulation given. She cried and breathing restarted.' });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  assert.ok(!r.safety.some((x) => x.id === 'hypoxia-delay'), 'the safety panel must not accuse the student of leaving hypoxaemia untreated');
+
+  const idle = new ClinicalRecord(sc);
+  idle.add({ simTime: 60, source: 'system', kind: 'event', text: 'SpO2 fell below 92% (89%).' });
+  const s2 = createState({ ...sc.patient.profile }, 13, sc.id);
+  s2.v.spo2 = 88;
+  const r2 = evaluate({ scenario: sc, state: s2, record: idle, procedures: [] });
+  assert.ok(r2.safety.some((x) => x.id === 'hypoxia-delay'), 'but a saturation that is still low at the end is still a safety finding');
+});
+
 test('the neonatal evaluation treats a missed stimulation and a missed caffeine as critical', () => {
   const sc = scenarioById('nicu-apnoea');
   const s = createState({ ...sc.patient.profile }, 13, sc.id);
