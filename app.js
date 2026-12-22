@@ -6,19 +6,19 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js';
-import { examine, siteById } from './findings.js';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js';
-import { ClinicalRecord, formatSimTime } from './docs.js';
-import { evaluate } from './evaluate.js';
-import { ClinicalAudio } from './audio.js';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=4';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=4';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=4';
+import { examine, siteById } from './findings.js?v=4';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=4';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=4';
+import { evaluate } from './evaluate.js?v=4';
+import { ClinicalAudio } from './audio.js?v=4';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=4';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=4';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=4';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=4';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=4';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
