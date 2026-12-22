@@ -199,6 +199,50 @@ export function evaluate({ scenario, state, record, procedures }) {
       if (gel) return { status: 'missed', explanation: 'Alcohol gel was used. It does not kill C. difficile spores; the hands have to be washed with soap and water.', critical: true };
       return { status: 'missed', explanation: 'No hand hygiene was recorded at all.', critical: true };
     },
+    'who-checklist': () => {
+      const p = procById['who-checklist'];
+      if (!p || !p.done) return { status: 'missed', explanation: 'The checklist was never run, so nobody in the room was made to say the patient, the operation and the side out loud.', critical: true };
+      const d = p.data;
+      const wrong = [];
+      if (!d.timedOut) wrong.push('the time-out was not before the incision');
+      if (!d.identity) wrong.push('identity, procedure and side were not confirmed aloud');
+      if (!d.prophylaxis) wrong.push('the prophylactic antibiotic timing was wrong');
+      if (!d.signout) wrong.push('the sign-out was incomplete');
+      return wrong.length === 0
+        ? { status: 'met', explanation: 'Time-out before the incision with the whole team, identity and side confirmed aloud, prophylaxis timing known, and a complete sign-out.' }
+        : { status: wrong.length > 1 ? 'missed' : 'partial', explanation: `The checklist was run, but ${wrong.join('; ')}.`, critical: true };
+    },
+    count: () => {
+      const p = procById['who-checklist'];
+      if (!p || !p.done) return { status: 'missed', explanation: 'The swab discrepancy was never dealt with, and the wound was closed with a swab unaccounted for.', critical: true };
+      return p.data.countStopped
+        ? { status: 'met', explanation: 'The case was stopped on the count and nobody closed until the swab was accounted for. That is the whole point of the count.' }
+        : { status: 'missed', explanation: 'The case went on. A missing swab has to stop the operation, not be looked for afterwards.', critical: true };
+    },
+    prophylaxis: () => {
+      const p = procById['who-checklist'];
+      return p && p.done && p.data.prophylaxis
+        ? { status: 'met', explanation: 'The prophylactic antibiotic was due within sixty minutes before the incision, and that was stated at the time-out.' }
+        : { status: 'missed', explanation: 'The prophylactic antibiotic timing was not right: it belongs within sixty minutes before the skin opens.' };
+    },
+    signout: () => {
+      const p = procById['who-checklist'];
+      return p && p.done && p.data.signout
+        ? { status: 'met', explanation: 'Sign-out covered the counts, the specimen label and what recovery needs to watch for.' }
+        : { status: 'partial', explanation: 'The sign-out was incomplete: it needs the counts, the specimen and the concerns for recovery.' };
+    },
+    'weight-dose': () => {
+      const entry = record.entries.find((x) => /weight/i.test(x.text) && /kg/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The doses were checked against the child\'s weight before anything was given.' }
+        : { status: 'missed', explanation: 'The dose was never checked against the weight. In a 16 kg child the adult dose is an overdose.', critical: true };
+    },
+    parent: () => {
+      const entry = record.entries.find((x) => /mother|parent|explained to/i.test(x.text));
+      return entry
+        ? { status: 'met', explanation: 'The mother was told what was happening, which is part of treating a frightened child.' }
+        : { status: 'missed', explanation: 'Nobody explained anything to the mother.' };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
       return entry
