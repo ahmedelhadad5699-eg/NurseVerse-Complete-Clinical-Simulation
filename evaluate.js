@@ -42,7 +42,7 @@ export function evaluate({ scenario, state, record, procedures }) {
     },
     auscultation: () => {
       const p = procById.auscultation;
-      if (!p || !p.done) return { status: 'missed', explanation: `The chest was never auscultated, so ${finding('auscultation', 'the abnormal breath sounds')} were missed.` };
+      if (!p || !p.done) return { status: 'missed', explanation: `The chest was never auscultated, so ${finding('auscultation', 'the abnormal breath sounds')} was never heard.` };
       return { status: 'met', explanation: 'You auscultated at more than one site and recorded the finding, which is how the chest source was identified.' };
     },
     oxygen: () => {
@@ -246,6 +246,25 @@ export function evaluate({ scenario, state, record, procedures }) {
       return entry
         ? { status: 'met', explanation: 'The mother was told what was happening, which is part of treating a frightened child.' }
         : { status: 'missed', explanation: 'Nobody explained anything to the mother.' };
+    },
+    'dialysis-target': () => {
+      const p = procById['dialysis-session'];
+      if (!p || !p.done) return { status: 'missed', explanation: 'No dialysis session was set up, so nothing was taken off and nothing was learned about what she tolerates.', critical: true };
+      return p.data.rateRight
+        ? { status: 'met', explanation: 'Two litres over four hours: a rate most patients tolerate, and slow enough that a fall in pressure is caught before it is a collapse.' }
+        : { status: 'missed', explanation: 'The ultrafiltration rate was set too fast (or not at all). Fluid comes off slowly; too fast and the pressure falls before the session is half done.', critical: true };
+    },
+    'dialysis-observe': () => {
+      const p = procById['dialysis-session'];
+      if (!p || !p.done) return { status: 'missed', explanation: 'The observation plan was never decided, so nobody was watching the patient.', critical: true };
+      return p.data.observed
+        ? { status: 'met', explanation: 'The plan was to watch her blood pressure, her colour and how she feels every thirty minutes. The machine only knows about the machine.' }
+        : { status: 'missed', explanation: 'The plan was to watch the machine. It will report a perfect session while she goes into shock.', critical: true };
+    },
+    'dialysis-rescue': () => {
+      const stopped = record.entries.find((x) => /ultrafiltration stopped/i.test(x.text));
+      if (!stopped) return { status: 'missed', explanation: 'The ultrafiltration was never stopped. A pressure that falls during a session is stopped by stopping the fluid, not by watching it.', critical: true };
+      return { status: 'met', explanation: 'The ultrafiltration was stopped and she was laid flat before the pressure became a collapse.' };
     },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call the|registrar|intensivist|hand over to the team/i.test(x.text));
