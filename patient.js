@@ -1,4 +1,4 @@
-import { PHOTOS } from './photos.js?v=32';
+import { PHOTOS } from './photos.js?v=33';
 /**
  * Departments, patient profiles and scenario data.
  *
