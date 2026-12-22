@@ -489,6 +489,18 @@ test('the strip captured in fast AF reports the rate the monitor is showing', as
   assert.ok(Math.abs(rec.hr - monitor) <= 2, `the strip says ${rec.hr} bpm while the monitor says ${monitor}`);
 });
 
+test('the escalation sentence belongs to the case, not to the airway', () => {
+  for (const sc of SCENARIOS) {
+    const s = createState({ ...sc.patient.profile }, 71);
+    const rec = new ClinicalRecord(sc);
+    const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+    const esc = r.items.find((i) => /Escalate/i.test(i.label));
+    if (!esc) continue;
+    if (sc.id === 'icu-ventilated') continue;
+    assert.ok(!/airway/i.test(esc.explanation), `${sc.id} is being told about an airway it does not have: ${esc.explanation}`);
+  }
+});
+
 test('documenting the rhythm and not treating it is reported as a critical miss', () => {
   const sc = scenarioById('ccu-fast-af');
   const s = createState({ ...sc.patient.profile }, 61);
