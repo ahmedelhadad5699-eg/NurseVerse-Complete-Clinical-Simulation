@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=66';
+import { defaultVent, ventDerived } from './vent.js?v=67';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -140,6 +140,9 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     potassium: profile.potassium ?? 4.2,
     // Neuro / renal / perfusion
     consciousness: profile.consciousness ?? 1, // 1 alert .. 0 unresponsive
+    // A case can hold the conscious level down and let it fall (a stroke in
+    // evolution). The ceiling comes from the case, so no other case drifts.
+    neuroCeilingBase: profile.neuroCeilingBase,
     sedated: profile.sedated ?? false, // a sedated patient's consciousness is held down by the drugs
     urineRate: 1.0, // mL/kg/h
     painScore: profile.painScore ?? 2, // 0..10
@@ -195,6 +198,11 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
   // said, so the student watched the patient crash on arrival. The warm-up runs
   // the cardiovascular and respiratory adaptation with the disease progression
   // paused, so what settles is the model, not the illness.
+  // A case whose patient opens drowsy must open drowsy: the ceiling is set
+  // before the warm-up so the settled numbers include it, instead of the
+  // conscious level starting at 15 and dropping on the first tick after the
+  // student has already read the screen.
+  if (p.neuroCeilingBase !== undefined) p.neuroCeiling = p.neuroCeilingBase;
   p.warmup = true;
   for (let i = 0; i < 600; i += 1) step(state, 1);
   p.warmup = false;
