@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=75';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=75';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=75';
-import { examine, siteById } from './findings.js?v=75';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=75';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=75';
-import { evaluate } from './evaluate.js?v=75';
-import { ClinicalAudio } from './audio.js?v=75';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=75';
-import { PHOTOS } from './photos.js?v=75';
-import { loadRoom, isRoom } from './rooms.js?v=75';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=75';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=75';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=75';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=75';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=75';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=75';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=75';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=75';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=76';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=76';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=76';
+import { examine, siteById } from './findings.js?v=76';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=76';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=76';
+import { evaluate } from './evaluate.js?v=76';
+import { ClinicalAudio } from './audio.js?v=76';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=76';
+import { PHOTOS } from './photos.js?v=76';
+import { loadRoom, isRoom } from './rooms.js?v=76';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=76';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=76';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=76';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=76';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=76';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=76';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=76';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=76';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -633,6 +633,10 @@ function renderCarePane() {
     ${(app.scenario.expected || []).some((e) => e.id === 'stop-oxytocin') ? '<button class="btn btn-line" data-act="stop-oxytocin">Stop the oxytocin</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'urine-protein') ? '<button class="btn btn-line" data-act="urine-protein">Test her urine for protein</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'minimise-stimulation') ? '<button class="btn btn-line" data-act="quiet-room">Move her to a quiet side room and keep handling to a minimum</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'burn-area') ? '<button class="btn btn-line" data-act="burn-area">Estimate the burn area and write it down</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'cool-burn') ? '<button class="btn btn-line" data-act="cool-burn">Cool the burn with running water for twenty minutes</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'fluid-burn') ? '<button class="btn btn-line" data-act="burn-fluid">Start the Parkland fluid</button>' : ''}
+    ${app.scenario.problem === 'burns' ? '<button class="btn btn-line" data-act="ice-burn">Put ice on the burn</button>' : ''}
     ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>' : ''}
     ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
@@ -1456,6 +1460,35 @@ document.addEventListener('click', (ev) => {
     const loss = Math.round(((before - w) / before) * 100);
     app.record.recordAssessment(p.t, 'Weight', `Weighed ${w} kg against ${before} kg last week: ${loss} per cent lost, which is the dehydration measured rather than estimated.`);
     toast($('#toast-host'), `${w} kg, ${loss}% down on last week`, 'ok');
+    renderCarePane();
+  } else if (act === 'burn-area') {
+    const p = app.engine.p;
+    const area = app.scenario.burnArea || 27;
+    const weight = app.scenario.patient.weightKg || 80;
+    app.record.recordAssessment(p.t, 'Burn', `Burn to the right arm, right side of the chest and the right thigh. Estimated ${area} per cent TBSA by the palmar method, partial thickness with some white areas that do not blanch.`);
+    toast($('#toast-host'), `Burn estimated at ${area} per cent`, 'warn');
+    renderCarePane();
+  } else if (act === 'cool-burn') {
+    const p = app.engine.p;
+    app.record.recordIntervention(p.t, 'Burn cooled with cool running water for twenty minutes, then covered with cling film. He was kept warm everywhere else while it was done.');
+    toast($('#toast-host'), 'Burn cooled', 'ok');
+    renderCarePane();
+  } else if (act === 'burn-fluid') {
+    const p = app.engine.p;
+    const area = app.scenario.burnArea || 27;
+    const weight = app.scenario.patient.weightKg || 80;
+    const first8 = Math.round(2 * weight * area);
+    if (!app.ivAccess) {
+      toast($('#toast-host'), 'No IV access. Site a cannula first.', 'bad');
+      return;
+    }
+    app.record.recordIntervention(p.t, `Hartmann's started at ${first8} mL for the first eight hours (Parkland: 4 mL x ${weight} kg x ${area} per cent, half in the first eight hours).`);
+    toast($('#toast-host'), `Parkland fluid running: ${first8} mL in eight hours`, 'ok');
+    renderCarePane();
+  } else if (act === 'ice-burn') {
+    const p = app.engine.p;
+    app.record.recordIntervention(p.t, 'Ice applied to the burn to cool it.');
+    toast($('#toast-host'), 'Ice applied to the burn', 'bad');
     renderCarePane();
   } else if (act === 'urine-protein') {
     const p = app.engine.p;
