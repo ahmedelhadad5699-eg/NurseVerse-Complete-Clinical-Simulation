@@ -1,117 +1,98 @@
-# Integration with NurseVerse V3
+# Integration specification
 
-**Status: specification only. Nothing has been integrated, and the existing platform has not
-been modified.** Any integration needs the owner's explicit approval first.
+Build 56. Nothing here has been executed. NurseVerse V3 has not been read beyond its public
+shape, has not been modified, and no branch, database or Supabase project has been touched.
 
-## What exists today
+## Two different integrations, and one gap
 
-- **NurseVerse V3**: Expo SDK 52 / React Native 0.76 / TypeScript app, exported to web with
-  `expo export --platform web` and served from GitHub Pages at `/nurseverse-v3/`. Android
-  APK built through GitHub Actions. State persisted with AsyncStorage; Supabase for auth and
-  community data; content served from on-demand JSON chunks behind a service worker.
-- **This simulation**: dependency-free ES modules served as static files, a deterministic
-  physiology engine, scenario data, and an evaluation engine. No backend, no accounts, no
-  storage.
+The directive asks for an integration specification for "Muse Meta" (section 21, deliverable
+12) and separately for integration with NurseVerse V3 (section 20). The directive defines
+NurseVerse V3; it names "Muse Meta" once, in the deliverables list, and defines it nowhere.
 
-## Recommended integration order
+So this document specifies the V3 integration in full and describes, in the last section, the
+interface any such "Muse Meta" integration would need. **What Muse Meta is has to come from the
+owner before anything is designed.** A specification written on a guess about the target
+platform is worse than none.
 
-### 1. WebView embed (recommended first)
+## What this simulation exposes
 
-The simulation runs unmodified inside `react-native-webview` in the V3 app and inside an
-`<iframe>` on the V3 web build.
-
-- Ship the built simulation under `public/simulation/` in V3 so it is served from the same
-  origin. Same-origin avoids cross-origin storage and audio restrictions.
-- Pass the entry point as `simulation/index.html?scenario=er-sepsis-pneumonia&embed=1`.
-  The `embed` flag is a small future addition that hides the top bar's exit button and
-  reports results upward instead of navigating.
-- Result handshake (to be implemented when integration is approved):
-  `window.parent.postMessage({ type: 'nv-simulation-result', scenarioId, score, domains, critical, completedAt }, '*')`
-  and a matching `postMessage` listener in the V3 screen that stores the result through the
-  existing progress context.
-- Cost: about one day of work in V3, no changes to the simulation's clinical core.
-
-Trade-offs: a WebView cannot use native haptics or the native audio session, and the page
-loads its own bundle (small: see PERFORMANCE.md). On a 4 GB phone this is the cheapest path
-and the only one that requires no rewrite.
-
-### 2. Native port (later, if the simulation becomes a core feature)
-
-Port `engine.js`, `ecg.js`, `findings.js`, `procedures.js`, `docs.js` and `evaluate.js`
-unchanged - they are pure modules with no DOM access. Only `ui.js` and `app.js` need
-rewriting as React Native components. The interfaces below are the contract.
-
-### 3. What must not happen
-
-- Do not merge simulation code into the V3 repository's `main` while the platform is live.
-- Do not reuse V3's Supabase project for simulation data without a separate schema review.
-- Do not alter V3's lessons, questions, progress or auth to make room for this.
-
-## Data contracts
-
-### Scenario (input)
+A stable, dependency-free interface. No DOM, no storage, no network.
 
 ```js
-{
-  id: 'er-sepsis-pneumonia',
-  department: 'er',
-  title: string,
-  difficulty: 'Core' | 'Advanced',
-  status: 'implemented' | 'planned',
-  patient: {
-    name, age, sex, weightKg,
-    presentation, history: string[], allergies: string[], medications: string[],
-    profile: { hr, rr, temp, vol, svr, compliance, shunt, infection, sepsisDrive, lactate, consciousness, painScore, glucose }
-  },
-  briefing: string,
-  objectives: string[],
-  references: string[],
-  script: [{ at: number, note: string }],
-  expected: [{ id, label, domain, weight, critical? }]
-}
+import { createState, step } from './engine.js';
+import { SCENARIOS, scenarioById } from './patient.js';
+import { evaluate } from './evaluate.js';
+import { ClinicalRecord } from './docs.js';
+
+const scenario = scenarioById('er-sepsis-pneumonia');
+const state = createState(scenario.patient.profile, seed, scenario.id); // opens at equilibrium
+step(state, 1);                     // advance one simulated second
+state.v                             // { hr, sbp, dbp, spo2, rr, temp, ... }
+const record = new ClinicalRecord(scenario);
+evaluate({ scenario, state, record, procedures: [] }); // { score, band, items, critical, safety }
 ```
 
-### Result (output, for V3 progress)
+The contract, in words:
 
-```js
-{
-  scenarioId, score, band: 'Competent' | 'Developing' | 'Needs practice',
-  domains: { assessment, intervention, safety, reasoning, documentation, communication },
-  items: [{ id, label, status: 'met' | 'partial' | 'missed', points, max, explanation, critical }],
-  safety: [{ id, label, explanation, reference }],
-  narrative, disclaimer, completedAt
-}
-```
+- `createState(profile, seed, id)` returns a deterministic state. The same three arguments
+  always produce the same patient.
+- `step(state, dt)` advances time. `dt` is clamped to one second. The function is pure with
+  respect to everything except the state object.
+- `state.v` is the only place vitals are read from. Nothing else is authoritative.
+- `evaluate()` reads a state, a record and a list of completed procedures, and returns a score
+  with per-criterion explanations. It never reads the screen.
+- Scenario data is plain objects. A host application can carry them as JSON without change.
 
-### Record (output, for an educator view later)
+## Integration with NurseVerse V3
 
-`record.toText()` returns the timestamped clinical record with each entry's source
-(`system`, `device`, `trainee`). It is plain text by design so it can be stored, printed or
-attached without a schema.
+V3 today: Expo SDK 52 / React Native 0.76 / TypeScript, exported for web with
+`expo export --platform web` and served from GitHub Pages; Android APK built by GitHub Actions;
+AsyncStorage for local state; Supabase for auth and community data; content delivered as JSON
+chunks behind a service worker.
 
-## Linking results to NurseVerse content (later)
+### Recommended approach: WebView, then native only if the WebView is not enough
 
-The evaluation's `items[].id` values are stable strings (`oxygen`, `fluid`, `antibiotic`,
-`allergy`, `sbar`...). A mapping table from item id to NurseVerse lesson id can be added on
-the V3 side without touching this project. That satisfies the directive's requirement to
-connect learning gaps to existing educational content **without modifying the library**.
+1. **WebView first.** Ship this application as a static bundle inside V3's web export and open
+   it in a WebView screen. It is already a self-contained ES-module application with no
+   backend, so it needs nothing from V3 except a URL and a way back.
+2. **Message bridge.** Two messages only, both small:
+   - host to simulation: `{ type: 'launch', scenarioId, seed, mode }`
+   - simulation to host: `{ type: 'completed', scenarioId, score, band, criteria, at }`
+   Anything richer is a new design, not an integration.
+3. **Native only if the WebView cannot hold 60 fps on the target device.** Porting the engine
+   is trivial - it is plain JavaScript with no DOM - but the renderer would have to be
+   rewritten in React Native views, which is a different project.
 
-## Rollback plan
+### Why not native first
 
-1. The simulation lives in its own repository and its own URL path; removing the V3 entry
-   point (a route and a menu item) fully disables it.
-2. V3's data model is untouched: no new tables, no new columns, no migrations. Results are
-   stored through the existing progress mechanism, or not at all.
-3. If the WebView proves unstable on low-end devices, the fallback is to open the
-   simulation URL in the system browser from the V3 screen, which needs no embedded runtime.
-4. Because this project has no backend and no accounts, deleting its folder and route
-   leaves no residue anywhere else.
+The engine is portable in an afternoon; the rendering is not. A native port would duplicate
+the renderer, and two renderers diverge. The WebView keeps one implementation of both.
 
-## Performance and device notes for integration
+### Dependencies
 
-- The whole simulation is a few hundred kilobytes of text; it loads in one request batch and
-  needs no service-worker warm-up.
-- It is designed for 360-412 px wide screens and works at desktop widths.
-- Audio needs one user gesture before the Web Audio context starts; the first tap on any
-  button satisfies that.
-- No storage APIs are used, so it cannot collide with V3's AsyncStorage keys.
+None for the simulation. On the V3 side: the existing WebView support in Expo, a route to the
+screen, and a place to put the bundle. No new packages are required for the recommended path.
+
+### Performance and device compatibility
+
+The application is 155 KB gzipped and costs about 10 ms of engine work per simulated minute.
+A WebView that can render a page can run this. The risk is the WebView's canvas performance on
+a low-end Android device, which has not been measured; that measurement is the first task of
+any integration, not the last.
+
+## The "Muse Meta" interface, if it is to be built
+
+Any client - glasses, headset, another app - would need exactly the four things above: create a
+state, step it, read `state.v`, and submit a record for evaluation. What cannot be specified
+without the owner is:
+
+- what Muse Meta is and which platform it runs on;
+- whether it renders the patient, or only reads and speaks;
+- what interaction model it has (voice, gaze, gesture, touch);
+- what it is allowed to send back.
+
+## What must not happen
+
+- No change to V3's database, Supabase project or branches as part of an integration.
+- No integration without the owner's explicit approval of a written plan.
+- No scenario content shipped into V3 that has not passed this repository's tests.
