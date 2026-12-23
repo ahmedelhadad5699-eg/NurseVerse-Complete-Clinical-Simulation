@@ -1601,7 +1601,7 @@ export const SCENARIOS = [
       age: 38,
       sex: 'male',
       weightKg: 80,
-      presentation: 'He was pouring petrol onto a fire when it flashed back. He has partial thickness burns to the right arm, the right side of the chest and the right thigh - about 27 per cent by the palmar method - with some white areas that do not blanch. He is in a lot of pain, shivering, and thirsty. Pulse 117, pressure 125 over 89, breathing 22, saturations 97 per cent on air, temperature 36.4, and his voice is hoarse.',
+      presentation: 'He was pouring petrol onto a fire when it flashed back. He has partial thickness burns to the right arm, the right side of the chest and the right thigh - about 27 per cent by the palmar method - with some white areas that do not blanch. He is in a lot of pain, shivering, and thirsty. Pulse 118, pressure 126 over 88, breathing 22, saturations 97 per cent on air, temperature 36.4, and his voice is hoarse.',
       history: ['No medical problems', 'Not on any regular medicine', 'Tetanus status unknown'],
       allergies: ['No known drug allergy'],
       medications: ['None'],
@@ -1613,7 +1613,7 @@ export const SCENARIOS = [
         rr: 22,
         temp: 36.4,
         spo2: 97,
-        vol: 0.85,
+        vol: 0.84,
         svr: 0.8,
         compliance: 0.98,
         shunt: 0.04,
@@ -1622,6 +1622,9 @@ export const SCENARIOS = [
         painScore: 9,
         lactate: 2.2,
         glucose: 7.4,
+        // 27 per cent of his body is weeping plasma: about 0.10 of his circulating
+        // volume an hour, which the Parkland fluid is there to replace.
+        burnLoss: 0.00008,
       },
     },
     briefing:
