@@ -1754,6 +1754,10 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // Measured with nothing done: he falls to 89 systolic at 146 within ten
     // minutes - the temperature is the warning, and the collapse follows.
     'ward-febrile-neutropenia': { minSbp: 80, maxHr: 160, minSpo2: 92, minConsc: 0.7, why: 'an untreated neutropenic patient deteriorates over ten minutes even though he looked well at the start - that is the case' },
+    // Measured with nothing done: the mother holds her pressure while the fetal
+    // heart stays above 160 with decelerations - the danger is in the uterus and
+    // the placenta, not in her circulation.
+    'obgyn-labour': { minSbp: 100, maxHr: 120, minSpo2: 94, minConsc: 0.9, why: 'a labouring woman stays haemodynamically stable: the fetal heart is what is deteriorating, and that is scored by its own test' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2124,6 +2128,9 @@ const ACTION_BACKED = {
   weight: 'Weigh him',
   'fluid-weight': 'the 20 mL/kg bolus button',
   'oral-rehydration': 'Give oral rehydration solution',
+  'fetal-heart': 'Listen to the fetal heart with the Doppler',
+  'left-lateral': 'Turn her onto her left side',
+  'stop-oxytocin': 'Stop the oxytocin',
 };
 
 test('every criterion a case scores is something a student can do, not only write', () => {
@@ -2207,4 +2214,23 @@ test('a neutropenic patient shows a low white count and low neutrophils, and the
   const ordinary = createState({ ...sc.patient.profile, labOverrides: undefined }, 20261222, 'er-sepsis-pneumonia');
   const ordinaryWcc = labPanel(ordinary).find((r) => r.id === 'wcc');
   assert.ok(ordinaryWcc.value >= 4, `a case without an override must not inherit the neutropenia, got ${ordinaryWcc.value}`);
+});
+
+test('the fetal heart is a reading, it deteriorates, and it recovers when the uterus is rested', () => {
+  const sc = scenarioById('obgyn-labour');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  assert.ok(s.v.fetalHr !== null, 'the case opens with a fetal heart to listen to');
+  advance(s, 120);
+  const stressed = s.v.fetalHr;
+  assert.ok(stressed > 160, `an unrelieved hyperstimulated labour keeps the fetal heart high, got ${stressed}`);
+
+  s.p.flags.oxytocinStopped = true;
+  s.p.flags.leftLateral = true;
+  s.p.fio2 = 0.4;
+  advance(s, 240);
+  assert.ok(s.v.fetalHr < stressed - 10, `resting the uterus must bring it down: ${stressed} to ${s.v.fetalHr}`);
+
+  // No other case carries a fetal heart at all.
+  const other = createState({ ...scenarioById('er-sepsis-pneumonia').patient.profile }, 20261222, 'er-sepsis-pneumonia');
+  assert.equal(other.v.fetalHr, null, 'only a labour case has a fetal heart');
 });
