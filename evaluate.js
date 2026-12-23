@@ -619,6 +619,37 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'The oxytocin was stopped, which rests the uterus and takes the pressure off a placenta that is already struggling.' }
         : { status: 'missed', explanation: 'The oxytocin was left running. A hyperstimulated uterus cuts the placental blood supply with every contraction, and the fetal heart is showing it.' };
     },
+    'bp-reading': () => {
+      // The pressure has to be taken. A headache is not a blood pressure, and in
+      // a postnatal woman the reading is the whole diagnosis.
+      const reads = record.entries.filter((x) => x.source === 'trainee' && /(blood pressure|\bBP\b)/i.test(x.text) && /\d{2,3}\s?\/\s?\d{2,3}/.test(x.text));
+      if (!reads.length) return { status: 'missed', explanation: 'Her blood pressure was never measured. A severe headache after delivery is pre-eclampsia until a pressure says otherwise.' };
+      const high = reads.find((x) => {
+        const m = x.text.match(/(\d{2,3})\s?\/\s?(\d{2,3})/);
+        return m && Number(m[1]) >= 160;
+      });
+      return high
+        ? { status: 'met', explanation: 'The pressure was measured and it is high enough to matter, which is what turns a headache into a diagnosis.' }
+        : { status: 'partial', explanation: 'A pressure was recorded, but not one that explains her headache. Measure it again and look at the numbers.' };
+    },
+    'urine-protein': () => {
+      const hit = record.entries.find((x) => x.source === 'trainee' && /protein/i.test(x.text) && /urine|dipstick|\+/.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The urine was tested and the protein is recorded, which with the pressure makes pre-eclampsia.' }
+        : { status: 'missed', explanation: 'Her urine was never tested for protein. The pressure alone is a hypertension; the protein is what makes it pre-eclampsia.' };
+    },
+    magnesium: () => {
+      const hit = record.entries.find((x) => (x.kind === 'medication' || x.kind === 'intervention') && /magnesium/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'Magnesium sulphate was given, which is the drug that prevents the seizure.' }
+        : { status: 'missed', explanation: 'No magnesium was given. In severe pre-eclampsia the drug that prevents an eclamptic seizure is magnesium sulphate, and it is not given for the pressure.' };
+    },
+    'minimise-stimulation': () => {
+      const hit = record.entries.find((x) => x.source === 'trainee' && /quiet|low light|dim|minimal (handling|stimulation)|side room|reduce (the )?noise/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'She was moved somewhere quiet with the handling kept to a minimum, which lowers the chance of a seizure.' }
+        : { status: 'missed', explanation: 'Nothing was done about the environment. In severe pre-eclampsia a bright, busy, noisy bay with repeated handling is exactly the setting a seizure happens in.' };
+    },
     escalation: () => {
       // The trainee's own act only. The case's briefing says "call the obstetric
       // team" - a case that pays itself for the escalation teaches nothing.
