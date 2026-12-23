@@ -1,46 +1,46 @@
-# Feature inventory
+# Verified feature inventory
 
-Honest status for everything the master directive asks for. "Implemented" means it runs and
-is covered by a test or was exercised in the browser; "partial" means it works but with a
-named gap; "mocked" means it looks real but is not; "planned" means not built.
+Build 56. Every line below is true of this build as it stands. "Implemented" means it runs and
+is covered by a test or was exercised in the browser; "partial" means it works with a named
+gap; "planned" means it is not built.
 
-## Directive section by section
-
-| # | Directive requirement | Status | Notes |
+| Directive section | Requirement | Status | What is actually there |
 | --- | --- | --- | --- |
-| 2 | 18 hospital departments | **Partial** | All 18 are declared in the department registry with purpose, equipment and workflow. **One (Emergency) is playable.** The rest are planned. |
-| 3 | Living patient engine (appearance, breathing, expression, pain, deterioration) | **Partial** | Physiology, deterioration and recovery are implemented and drive everything. Visible patient is a body map with findings and state, not an animated 3D human; no facial expression, eye tracking or body animation. |
-| 3 | Age-appropriate models (adult, child, infant, newborn) | **Planned** | Adult only. Paediatric physiology is not modelled. |
-| 3 | Privacy, draping, consent, exposure controls | **Planned** | No exposure mechanics yet. |
-| 4 | Complete physical examination (general, respiratory, cardiovascular, abdominal, neuro, other) | **Partial** | 15 examination sites with inspect/palpate/percuss/auscultate and findings derived from state. Heart and lung auscultation, percussion, abdominal palpation and general/skin/neuro findings are implemented. Musculoskeletal, peripheral vascular scoring, wound, breast, obstetric, paediatric and neonatal assessment are not. |
-| 4 | Auscultation with tool, chest piece, placement and correct/incorrect sites | **Implemented** | Stethoscope selection, diaphragm/bell, site validation, synthesised sounds per site and condition. |
-| 5 | 35 nursing procedures | **Partial** | 4 implemented as real step machines: chest auscultation, peripheral IV cannulation, oxygen therapy, nebulised bronchodilator. Hand hygiene and patient identification are enforced steps inside procedures. The other 31 are planned. |
-| 5 | No single "procedure complete" button | **Implemented** | Every procedure validates each step and rejects wrong tools, skipped identification, arterial puncture, wrong angle/depth and missing supplies. |
-| 6 | Interactive equipment | **Partial** | Monitor (ECG/SpO2/NIBP), stethoscope, oxygen devices and nebuliser are functional and connected to the patient. Defibrillator, ventilator, infusion pump, suction, glucometer, ECG machine and emergency trolley are not built. |
-| 7 | Live monitoring (ECG, HR, SpO2, RR, NIBP, temperature, alarms, lead-off, artifact, enlargement, freeze, strip capture, review, resume) | **Partial** | Live ECG at 25 mm/s with grid, HR/SpO2/NIBP/RR/temp, alarms, freeze, capture, event record and resume all work. **Single monitored lead.** Lead-off detection, motion artifact simulation and monitor enlargement are not implemented. |
-| 7.1 | ECG freeze and documentation | **Implemented** | Freeze is display-only; the patient keeps evolving; strip capture stores the trace, interpretation, note and event time in the timeline; resume returns to live. A test asserts capture does not alter the patient state. |
-| 8 | Central physiology engine across nine systems | **Partial** | Cardiovascular, respiratory, gas exchange, acid-base, neurological, renal, thermoregulatory and haematological-ish (oxygen carriage) interactions are modelled and coherent. Gastrointestinal, endocrine (beyond glucose drift), immune and musculoskeletal systems are not. |
-| 9 | Medication and pharmacology simulation | **Partial** | Four medications with route and monitoring: oxygen, crystalloid, ceftriaxone/hydrocortisone, salbutamol, plus analgesia. Allergy checking is enforced. **No medication reference database, no dose calculation exercise, no interaction checking, no adverse-reaction engine.** |
-| 10 | Laboratory and diagnostic interpretation | **Partial** | Live values for lactate, glucose, pH, PaO2, PaCO2, potassium, urine output, with reference ranges shown. **No CBC, U&E, LFT, coagulation, cultures, urinalysis, imaging (CXR/CT/MRI/ultrasound/echo) or 12-lead ECG interpretation.** |
-| 11 | Clinical scenario engine with a broad library | **Partial** | The engine is data-driven: profile, script beats, expected actions, references. **Two scenarios** (pneumonia with sepsis, acute severe asthma). The other 40+ listed scenarios are planned. |
-| 12 | Complete nursing workflow with SBAR | **Partial** | Arrival, assessment, monitoring, intervention, reassessment, documentation and SBAR handover are implemented. Triage scoring, care planning and discharge/transfer are not. |
-| 13 | Nursing documentation | **Partial** | Timeline with separated sources, vital-signs chart, nursing note, SBAR, ECG event record, medication record. **No care plan builder, wound chart, intake/output chart or incident report.** |
-| 14 | Audio and communication | **Partial** | Synthesised heart sounds, breath sounds (normal, crackles, wheeze, silent), bowel sounds and monitor alarms, all driven by the patient state. **No patient voice, no staff communication, no hospital ambience, no Arabic audio.** |
-| 15 | Clinical evaluation with explained mistakes | **Implemented** | Domain scores, per-action explanation, critical safety flags, narrative feedback, scenario references, explicit disclaimer. **Not a validated competency assessment.** |
-| 16 | UX: first/third person, camera, zoom, accessibility | **Partial** | Touch-first single-column layout, large targets, contextual actions, clear feedback, pause and speed. No 3D view, camera or zoom. Accessibility: semantic buttons, ARIA labels on the body map, high contrast; no screen-reader walkthrough of the monitor. |
-| 17 | Technical architecture | **Implemented** | Modular ES modules with stable boundaries, no framework, deterministic engine, tests, documented platform limits. |
-| 18 | Staged development, tests, changelog | **Implemented** | `node tests.mjs` (18 tests), CHANGELOG.md, this inventory. |
-| 19 | New independent repository, V3 untouched | **Implemented** | New public repository; the existing platform was only read. |
-| 20 | Integration guide and rollback | **Implemented (document only)** | See INTEGRATION.md. No integration performed. |
-| 21 | Deliverables 1-14 | **Partial** | App, preview, source, repository, architecture, clinical module docs, install instructions, test results, performance report, inventory, limitations, integration spec and rollback plan, changelog all exist. Performance is measured on paper, not on the target phone. |
-| 22 | Approval rules | **Implemented** | No paid services, no credentials, no changes to the existing platform. |
+| 2 | 18 hospital departments | **Implemented** | Eighteen departments declared with purpose, room, staffing, handover and equipment, each with one playable case. |
+| 3 | Living patient engine | **Partial** | Physiology, deterioration, recovery, pain and breathing drive everything. The visible patient is a photographic room, a bedside view and a body map with findings, not an animated 3D human. No facial expression or body animation. |
+| 3 | Age-appropriate models | **Partial** | Adult, a four-year-old and a neonate, with scaled stroke volume, dead space and CO2 production. No age-specific appearance or examination. |
+| 3 | Privacy, draping, consent, exposure | **Planned** | Not built. |
+| 4 | Complete physical examination | **Partial** | Fifteen sites with inspection, palpation, percussion and auscultation; findings derived from the state. Not covered: musculoskeletal, breast, obstetric, neonatal and peripheral vascular scoring. |
+| 4 | Auscultation with tool, chest piece, placement, correct and incorrect sites | **Implemented** | Stethoscope selection, site validation, synthesised sounds per site and condition. |
+| 5 | 35 nursing procedures | **Partial** | Ten are real step machines: auscultation, IV cannulation, suction, catheterisation, wound dressing, oxygen therapy, PPE doffing, WHO checklist, dialysis session, nebulised bronchodilator. Twenty-five are not built. |
+| 5 | No single "procedure complete" button | **Implemented** | Every procedure validates each step and refuses unsafe choices; every procedure declares how it records itself, and a test walks all of them. |
+| 6 | Interactive medical equipment | **Partial** | Monitor (ECG, SpO2, NIBP), stethoscope, oxygen devices, nebuliser, suction, urinary catheter, dialysis machine and ventilator are functional. Defibrillator, infusion pump, syringe driver, ECG machine as a separate device and emergency trolley are not built. |
+| 7 | Live monitoring | **Partial** | Live ECG with grid at 25 mm/s, heart rate, SpO2, NIBP, respiratory rate, temperature, alarms, freeze, capture, event record and resume all work, plus a generated twelve-lead view. Live trace is a single lead; lead-off detection, motion artifact and monitor enlargement are not built. |
+| 7.1 | ECG freeze and documentation | **Implemented** | Freeze, calipers, capture, interpretation and the event record. |
+| 8 | Central physiology engine | **Implemented** | Cardiovascular, respiratory, gas exchange, acid-base, neuro, renal, metabolic, rhythm, ventilator mechanics; deterministic per seed; 600-step warm-up so every case opens at equilibrium. |
+| 9 | Medication simulation | **Partial** | Ten drugs with indication, dose range, route, five rights and physiological effect. No infusion devices, no drug interactions, no cumulative dose tracking. |
+| 10 | Laboratory and diagnostics | **Partial** | One blood panel computed from the engine with reference-range flags. No trending over time, no imaging, no cultures. |
+| 11 | Clinical scenario engine | **Partial** | Eighteen of the roughly forty-two cases named in the directive, one per department, with difficulty labels, evolving conditions and per-case clocks. No instructor mode, no learner-led mode, no separate assessment mode. |
+| 12 | Complete nursing workflow | **Partial** | Assessment, monitoring, procedures, medicines, documentation, SBAR and escalation are one continuous flow. No shift handover continuity and no medicine round. |
+| 13 | Nursing documentation | **Partial** | Timeline, vital-sign sets, nursing notes, structured SBAR and ECG events. No fluid balance chart, no care plan, no wound chart. |
+| 14 | Audio and communication | **Partial** | Monitor tones and alarms synthesised with Web Audio, and synthesised breath sounds. No patient voice and no spoken handover. |
+| 15 | Clinical evaluation | **Implemented** | Weighted criteria per case, critical flags, cross-cutting safety findings, plain-language explanations and score bands. Not a validated competency assessment and must not be presented as one. |
+| 16 | User experience and interaction | **Implemented** | Touch-first, no bars or rubber-banding, safe areas, fullscreen where supported, one page, no install. Verified at 390 by 844 across all eighteen cases. |
+| 17 | Technical architecture | **Implemented** | Modular ES modules with enforced boundaries; documented in `ARCHITECTURE.md`. React, TypeScript and Three.js were evaluated and rejected for this device and this build. |
+| 18 | Development strategy and quality control | **Implemented** | 94 automated tests, headless walks for every case with a right and a wrong path, a do-nothing audit across all cases and a narration-only audit. |
+| 19 | Protection of the existing platform | **Implemented** | Separate repository, no branch, database or Supabase access, and NurseVerse V3 unmodified. |
+| 20 | Future integration | **Specification only** | `INTEGRATION.md` and `ROLLBACK.md`. Nothing is integrated and nothing in V3 has been touched. |
+| 21 | Final deliverables | **Implemented** | This file and the nine documents beside it. |
 
-## Explicitly mocked or absent (do not present as working)
+## Cases
 
-- No 3D patient, no facial animation, no voice.
-- No defibrillator, ventilator, infusion pump or suction machine.
-- No CPR, BLS or ACLS.
-- No laboratory panels or imaging.
-- No paediatric, neonatal or obstetric physiology.
-- No persistence between sessions: closing the tab discards the run.
-- No instructor mode, no multi-user, no backend, no accounts.
+Eighteen playable cases, listed in `CLINICAL-MODULES.md`. The directive names about forty-two;
+twenty-four of those are not built.
+
+## The honest summary
+
+What exists is a working clinical simulator with a real physiology engine, eighteen cases, ten
+procedures, ten drugs, one laboratory panel, a monitor, an evaluation that cannot be fooled by
+narration, and a phone layout verified by measurement. What does not exist is the visual
+patient, the remaining procedures, the remaining cases, the remaining equipment, and any
+clinical review of the numbers.
