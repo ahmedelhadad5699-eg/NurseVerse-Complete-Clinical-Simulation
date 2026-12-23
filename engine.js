@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=55';
+import { defaultVent, ventDerived } from './vent.js?v=56';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -390,6 +390,30 @@ export function step(state, dt) {
     p.ufRemoved = (p.ufRemoved || 0) + (p.ufRate / 3600) * dt;
   }
 
+  // ---- Dialysis: the patient who fails while the machine reports success ------
+  // The dialysis case is about a woman whose pressure falls while the machine
+  // says the session is going perfectly. Without a clock of its own the crisis
+  // only arrived if the student had already chosen the fast rate, which rewards
+  // luck rather than recognition: at 500 mL an hour she simply drifted to 118
+  // systolic and nothing happened. Now the volume taken off past a small buffer
+  // makes her intolerant - vasovagal dilation, yawning, pallor, a steeper fall -
+  // and the faster it comes off the sooner and harder it bites. It recovers when
+  // the ultrafiltration stops and fluid goes back in, which is what the rescue
+  // criterion is for. Keyed to the case id so no other case can see it.
+  if (!p.warmup && state.scenarioId === 'dialysis-hypotension') {
+    const deficit = Math.max(0, 0.96 - p.vol);
+    const speed = clamp((p.ufRate ?? 0) / 500, 0, 4); // 1 at the tolerated rate
+    const target = clamp(deficit * 9 * (0.55 + 0.45 * speed), 0, 1);
+    const before = p.ufIntolerance ?? 0;
+    p.ufIntolerance = clamp(before + (target - before) * clamp(0.02 * dt, 0, 1), 0, 1);
+    if (p.ufIntolerance >= 0.3 && !p.flags.ufSymptomatic) {
+      p.flags.ufSymptomatic = true;
+      logEvent(state, 'system', 'deterioration', 'She has gone pale and is yawning, and says she feels light-headed. The machine still reports the session is on target.');
+    } else if (p.ufIntolerance < 0.2 && p.flags.ufSymptomatic) {
+      p.flags.ufSymptomatic = false;
+    }
+  }
+
   // ---- Airway secretions ---------------------------------------------------
   // Retained secretions narrow the airway and add shunt until they are cleared.
   // Both effects are recomputed every tick, so clearing them recovers the
@@ -455,7 +479,10 @@ export function step(state, dt) {
   p.hr += (hrTarget - p.hr) * clamp(dt / 12, 0, 1);
 
   // Sepsis: vasodilation and capillary leak.
-  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 3.2);
+  // The dialysis case's vasovagal response is folded in here: the same woman
+  // holds her pressure on paper and loses it in the chair.
+  const ufVasodilation = 1 - 0.35 * clamp(p.ufIntolerance ?? 0, 0, 1);
+  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive) * ufVasodilation, 0.25, 3.2);
   p.svr += (svrTarget - p.svr) * clamp(dt / 30, 0, 1);
   if (!p.warmup && p.sepsisDrive > 0.2) {
     p.vol = clamp(p.vol - 0.00035 * p.sepsisDrive * dt, 0.4, 1.3);
