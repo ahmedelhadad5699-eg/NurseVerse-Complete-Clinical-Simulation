@@ -445,6 +445,9 @@ export const SCENARIOS = [
     photoCredit: 'Generated for this case (image model, no real patient), 23 Dec 2026',
     title: 'Acute severe asthma in a young adult',
     wording: { auscultation: 'the wheeze and the reduced air entry' },
+    // The criterion says 93-95, so the rule that judges it has to use the same
+    // numbers: a student who lands on 93 has hit the target the case set.
+    oxygenTarget: { min: 93, max: 95 },
     difficulty: 'Core',
     minutes: 12,
     status: 'implemented',
