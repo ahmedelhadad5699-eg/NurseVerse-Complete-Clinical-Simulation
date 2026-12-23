@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=79';
+import { defaultVent, ventDerived } from './vent.js?v=80';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -751,6 +751,12 @@ export function step(state, dt) {
   // the Parkland fluid replacing it the pressure falls, which is the teaching.
   // The warm-up is the model settling, not the burn weeping: he opens at the
   // numbers his handover gives and starts losing from there.
+  // Oral rehydration, when it is running, replaces volume slowly: this is the
+  // mechanism that makes oral fluid a treatment rather than a line in the notes.
+  if (p.flags && p.flags.oralFluid) {
+    p.vol = clamp(p.vol + 0.000018 * dt, 0.3, 1.45);
+  }
+
   if ((p.burnLoss ?? 0) > 0 && !p.warmup) {
     p.vol = clamp(p.vol - p.burnLoss * dt, 0.3, 1.45);
   }
