@@ -508,6 +508,44 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'The glucose was checked again after treatment, which is how you know it worked.' }
         : { status: 'missed', explanation: 'The glucose was never rechecked. Treatment without a repeat measurement is a guess, and hypoglycaemia comes back.' };
     },
+    'neuro-obs': () => {
+      // A falling conscious level is the finding that changes the plan, and it
+      // can only be shown by recording it twice. One set is a photograph; two
+      // are a trend.
+      const sets = record.entries.filter((x) => x.kind === 'assessment' && /\bGCS\b|glasgow|pupil/i.test(x.text));
+      if (!sets.length) return { status: 'missed', explanation: 'The conscious level and the pupils were never recorded, so a patient who is drifting cannot be shown to be drifting.' };
+      return sets.length >= 2
+        ? { status: 'met', explanation: `The GCS and the pupils were recorded ${sets.length} times, which is how a fall is shown rather than guessed.` }
+        : { status: 'partial', explanation: 'The GCS and pupils were recorded once. A single set cannot show a patient getting worse, and he is getting worse.' };
+    },
+    'last-well': () => {
+      // The treatment window is measured from when he was last known well, so
+      // that time has to be in the record before anyone can decide about it.
+      // Only what the trainee wrote counts, and it has to carry a clock time:
+      // "he was last known well at 07:30" answers the question, "the clock
+      // started when he was last known well" is the case talking.
+      const hit = record.entries.find((x) => x.source === 'trainee'
+        && /last (known|seen) well|last well|symptoms (began|started)|onset|found (him )?at|well at/i.test(x.text)
+        && /\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s?(am|pm)\b/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The time he was last known well is in the record, which is what the treatment window is measured from.' }
+        : { status: 'missed', explanation: 'Nobody established when he was last known well. Without that time the stroke team cannot say whether he is inside the window, and the window is the treatment.' };
+    },
+    'bp-held': () => {
+      // In an ischaemic stroke the pressure is holding the penumbra open. Only
+      // a pressure above 185/110 with thrombolysis planned, or another
+      // hypertensive emergency, justifies bringing it down.
+      // Doing nothing at all is not the same as deliberately leaving the
+      // pressure alone: with no action recorded the row does not apply and pays
+      // nothing, which is the rule the whole suite holds cases to.
+      const acted = record.entries.some((x) => x.source === 'trainee');
+      if (!acted) return { status: 'not-required', explanation: 'Nothing was done, so there is nothing to judge about the blood pressure.' };
+      const lowered = record.entries.find((x) => (x.kind === 'medication' || x.kind === 'intervention') && /labetalol|hydralazine|nifedipine|nitrate|GTN|ramipril|enalapril|lower(ed)? (the )?(blood )?pressure|antihypertensive/i.test(x.text));
+      if (lowered) {
+        return { status: 'missed', explanation: `The blood pressure was treated down (${lowered.text}). In an ischaemic stroke that pressure is what is still perfusing the brain behind the clot.`, critical: true };
+      }
+      return { status: 'met', explanation: 'The blood pressure was left alone, which is right: it is holding open the brain that the clot has not taken yet.' };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
       return entry
