@@ -18,6 +18,10 @@ export const ROOM_KEYS = [
   'delivery',
   'coronary',
   'neonatal',
+  'icu',
+  'asthma',
+  'recovery',
+  'cathlab',
 ];
 
 const cache = new Map();
