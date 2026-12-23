@@ -12,7 +12,7 @@
  * list comes back. Everything here is presentation; the clinical data stays in
  * patient.js.
  */
-import { DEPARTMENTS, SCENARIOS } from './patient.js?v=76';
+import { DEPARTMENTS, SCENARIOS } from './patient.js?v=77';
 
 const CSS = `
 .dept-panel { display: grid; gap: 0.6rem; }
@@ -79,14 +79,17 @@ function mount() {
     const target = document.querySelector(`.scenario-card[data-id="${btn.dataset.deptStart}"]`);
     if (target) target.click();
   });
+  // The counts are worked out from the registry and the case list, never typed in:
+  // a hand-written count goes stale the moment a case is added, and this one did.
+  const live = new Set(SCENARIOS.map((s) => s.department));
+  const covered = DEPARTMENTS.filter((d) => live.has(d.id)).length;
   const sub = document.querySelector('.topbar .sub');
   if (sub && /Emergency Department stage/i.test(sub.textContent)) {
-    sub.textContent = 'Independent hospital training environment - three playable departments, eighteen declared';
+    sub.textContent = `Independent hospital training environment - ${SCENARIOS.length} cases across ${covered} of ${DEPARTMENTS.length} departments`;
   }
   const note = wrap.previousElementSibling;
   if (note && note.classList.contains('muted')) {
-    note.textContent =
-      'Eighteen departments from the master directive, each with its own room, staffing, equipment and handover. Three are playable in this build; the rest are declared with what they still need, rather than dressed up as finished.';
+    note.textContent = `${DEPARTMENTS.length} departments from the master directive, each with its own room, staffing, equipment and handover. ${covered} have a case behind them; the rest are declared with what they still need, rather than dressed up as finished.`;
   }
 }
 
