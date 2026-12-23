@@ -1745,6 +1745,9 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // Measured with nothing done: 79/61 with the rate at 143 and the volume down
     // to 0.49 - she keeps bleeding while the notes are written.
     'surg-bleed': { minSbp: 70, maxHr: 160, minSpo2: 92, minConsc: 0.7, why: 'an untreated postoperative bleed loses volume and pressure over ten minutes, but stays inside a survivable teaching range' },
+    // Measured with nothing done: 63/54 at a rate of 162 with the saturation at
+    // 96 - newborn numbers, and the cold holds until he is warmed.
+    'obgyn-newborn': { minSbp: 50, maxHr: 180, minSpo2: 92, minConsc: 0.9, why: 'a cold, hypoglycaemic newborn stays haemodynamically compensated in ten minutes: the danger is the temperature and the sugar, not the pressure' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2111,6 +2114,7 @@ const ACTION_BACKED = {
   'last-well': 'Establish when he was last known well',
   'bp-held': 'deliberately doing nothing to the pressure',
   'bleed-volume': 'Look at the wound and measure the drain',
+  feeding: 'Watch a feed and weigh him',
 };
 
 test('every criterion a case scores is something a student can do, not only write', () => {
@@ -2129,4 +2133,28 @@ test('every criterion a case scores is something a student can do, not only writ
   for (const sc of SCENARIOS) for (const e of sc.expected || []) used.add(e.id);
   const stale = Object.keys(ACTION_BACKED).filter((id) => !used.has(id));
   assert.deepEqual(stale, [], `the action register has entries no case uses: ${stale.join(', ')}`);
+});
+
+test('the newborn stays cold until someone warms him', () => {
+  const sc = scenarioById('obgyn-newborn');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const opening = s.v.temp;
+  advance(s, 600);
+  assert.ok(s.v.temp <= opening + 0.1, `an unwarmed newborn must stay cold: ${opening.toFixed(1)} to ${s.v.temp.toFixed(1)}`);
+
+  const warmed = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  warmed.p.flags.warmed = true;
+  warmed.p.temp = 36.5;
+  advance(warmed, 300);
+  assert.ok(warmed.v.temp > 36.4, `a warmed newborn comes up: ${warmed.v.temp.toFixed(1)}`);
+});
+
+test('the newborn case uses newborn numbers, not adult ones', () => {
+  const sc = scenarioById('obgyn-newborn');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const v = s.v;
+  assert.ok(v.hr >= 120 && v.hr <= 180, `a term newborn runs fast: ${Math.round(v.hr)}`);
+  assert.ok(v.sbp >= 55 && v.sbp <= 90, `and his pressure is a newborn pressure: ${Math.round(v.sbp)}`);
+  assert.ok(v.rr >= 25 && v.rr <= 60, `and he breathes 25 to 60 times a minute: ${Math.round(v.rr)}`);
+  assert.equal(s.p.adultNeuro, false, 'the adult conscious-level scale must not be applied to him');
 });
