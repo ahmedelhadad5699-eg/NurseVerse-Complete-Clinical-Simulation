@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=58';
+import { defaultVent, ventDerived } from './vent.js?v=59';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -110,7 +110,14 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // the fluid that is over its dry weight becomes congestion: the alveoli fill,
     // the shunt rises and the lung stiffens. Only a case that declares it sees it.
     oedemaRisk: profile.oedemaRisk ?? false,
+    // Myocardial ischaemia (0..1). A case declares `ischaemiaRisk` and a rate
+    // pressure threshold; the muscle is starved when demand outruns supply, and
+    // that state drives the pain and the ST segment on the trace.
+    ischaemiaRisk: profile.ischaemiaRisk ?? false,
+    ischaemiaThreshold: profile.ischaemiaThreshold ?? 9.5,
+    ischaemia: 0,
     oedema: 0,
+    nitrateEffect: 0,
     complianceBase: profile.compliance ?? 1.0,
     shunt: profile.shunt ?? 0.03,
     shuntBase: profile.shunt ?? 0.03,
@@ -459,6 +466,36 @@ export function step(state, dt) {
     p.compliance = clamp((p.complianceBase ?? 1) * (1 - 0.45 * congestion), 0.25, 1.4);
   }
 
+  // ---- Myocardial ischaemia --------------------------------------------------
+  // Supply and demand, not a script. Demand is the rate-pressure product: how
+  // hard the heart is working. Supply is the oxygen it is actually getting, so
+  // anaemia and hypoxaemia make the same workload ischaemic that would not be
+  // otherwise. A case declares `ischaemiaRisk` and its own threshold; resting
+  // him, oxygen and a nitrate all lower the product, which is why they work.
+  if (!p.warmup && p.ischaemiaRisk) {
+    const rpp = (p.hr * (p.sbp ?? 120)) / 1000;
+    const supply = clamp(((p.spo2 ?? 97) / 100) * ((p.hb ?? 15) / 15), 0.4, 1.2);
+    const threshold = (p.ischaemiaThreshold ?? 12) * supply;
+    const target = clamp((rpp - threshold) / Math.max(1, threshold * 0.45), 0, 1);
+    p.ischaemia = clamp((p.ischaemia ?? 0) + (target - (p.ischaemia ?? 0)) * clamp(0.03 * dt, 0, 1), 0, 1);
+    if ((p.ischaemia ?? 0) > 0.15) {
+      // In an ischaemic patient the pain is the ischaemia: it tracks the state in
+      // both directions, so relieving the muscle relieves the pain on the screen.
+      p.painScore = Math.round(2 + 7 * p.ischaemia);
+      p.flags.ischaemiaPain = true;
+      if (!p.flags.ischaemiaNoted) {
+        p.flags.ischaemiaNoted = true;
+        logEvent(state, 'system', 'finding', 'He has central chest tightness and the trace has changed: the ST segment is down in the lateral leads.');
+      }
+    } else if ((p.ischaemia ?? 0) < 0.08) {
+      // The pain was the muscle complaining: when the muscle is being served
+      // again the complaint eases, which is what the student should see.
+      if (p.flags.ischaemiaPain) p.painScore = Math.min(p.painScore ?? 0, 2);
+      p.flags.ischaemiaPain = false;
+      p.flags.ischaemiaNoted = false;
+    }
+  }
+
   // ---- Untreated pain after surgery ----------------------------------------
   // Shallow breathing from unrelieved pain lets the bases collapse: the shunt
   // creeps up while the pain is high and recovers when it is treated. This is
@@ -529,7 +566,12 @@ export function step(state, dt) {
   // The dialysis case's vasovagal response is folded in here: the same woman
   // holds her pressure on paper and loses it in the chair.
   const ufVasodilation = 1 - 0.35 * clamp(p.ufIntolerance ?? 0, 0, 1);
-  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive) * ufVasodilation, 0.25, 3.2);
+  // A nitrate's vasodilation is a state, not an instant: without this the
+  // resistance drifts straight back to its baseline and the drug appears to do
+  // nothing a minute later.
+  if (p.nitrateEffect > 0) p.nitrateEffect = clamp(p.nitrateEffect - 0.00012 * dt, 0, 0.35);
+  const nitrateVasodilation = 1 - clamp(p.nitrateEffect ?? 0, 0, 0.35);
+  const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive) * ufVasodilation * nitrateVasodilation, 0.25, 3.2);
   p.svr += (svrTarget - p.svr) * clamp(dt / 30, 0, 1);
   if (!p.warmup && p.sepsisDrive > 0.2) {
     p.vol = clamp(p.vol - 0.00035 * p.sepsisDrive * dt, 0.4, 1.3);
