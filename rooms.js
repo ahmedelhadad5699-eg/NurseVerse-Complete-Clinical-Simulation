@@ -33,6 +33,7 @@ export const ROOM_KEYS = [
   'toddler',
   'neutropenia',
   'labour',
+  'postnatal',
 ];
 
 const cache = new Map();
