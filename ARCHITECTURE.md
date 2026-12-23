@@ -1,106 +1,96 @@
 # Architecture
 
+Build 56. What the code is, why it is shaped this way, and where the boundaries are.
+
 ## Principle
 
-The patient is the single source of truth. One physiology state drives the vital signs,
-the ECG, the examination findings, the sounds, the scenario triggers, the documentation
-timeline and the evaluation. Nothing renders a number it did not read from the engine.
+The patient is the single source of truth. One physiology state drives the vital signs, the
+ECG, the examination findings, the sounds, the scenario clocks, the documentation timeline
+and the evaluation. Nothing renders a number it did not read from the engine.
 
-Clinical rules never live in the rendering layer, and rendering never lives in the
-engine. That separation is what lets a new department reuse the whole clinical core.
+Clinical rules never live in the rendering layer and rendering never lives in the engine.
+That separation is what let eighteen departments reuse one clinical core, and it is what
+makes the engine testable without a browser at all: the whole suite runs in Node.
 
-## Modules and boundaries
+## Modules
 
-```
-                     +---------------------+
-                     |   engine.js         |  pure physiology, deterministic
-                     |  (no DOM, no I/O)   |
-                     +----------+----------+
-                                | state
-        +-----------------------+------------------------+
-        |                       |                        |
-   ecg.js                 findings.js             evaluate.js
- (waveform from state)  (exam findings)         (judges the record)
-        |                       |                        |
-        +-----------+-----------+------------+-----------+
-                    |                        |
-                 audio.js                  docs.js
-             (Web Audio synthesis)     (clinical record)
-                    |                        |
-                    +-----------+------------+
-                                |
-                          ui.js (draw only)
-                                |
-                          app.js (clock, screens, wiring)
-```
-
-| Module | Owns | Must not |
+| Module | Role | Depends on |
 | --- | --- | --- |
-| `engine.js` | Physiology state, disease progression, interventions, derived vitals | Touch the DOM, timers, audio or storage |
-| `ecg.js` | Waveform synthesis and strip capture | Change the patient state |
-| `findings.js` | Examination results per site and technique | Decide what the trainee has done |
-| `procedures.js` | Step machines and validation | Apply physiological effects itself |
-| `docs.js` | The clinical record and its sources | Invent entries the trainee did not make |
-| `evaluate.js` | Scoring and feedback | Read the DOM |
-| `audio.js` | Sound synthesis | Decide clinical state |
-| `ui.js` | Drawing and HTML fragments | Hold clinical logic |
-| `app.js` | Clock, screens, event wiring, persistence of UI state | Contain clinical rules |
-| `patient.js` | Department registry, patient profiles, scenario data, expected actions | Contain physiology |
+| `engine.js` | Pure physiology and pharmacology mechanics. No DOM, no I/O, deterministic given a seed. | `vent.js` |
+| `patient.js` | Scenario data: profiles, briefing, objectives, expected criteria, wording, script beats. | none |
+| `departments.js` | The eighteen departments: purpose, room, staffing, handover, equipment. | none |
+| `findings.js` | Examination: fifteen sites, inspection/palpation/percussion/auscultation, findings derived from state. | `engine.js` |
+| `procedures.js` | Ten step machines that validate each step and reject unsafe choices. | none |
+| `procedure-records.js` | How each procedure records itself, in one place, so none can complete silently. | none |
+| `effects.js` | Bedside actions that change the patient (oxygen, suction, positioning, dialysis, wound). | `engine.js` |
+| `meds.js` | Ten-drug formulary, five rights, administration effects. | `engine.js` |
+| `labs.js` | Blood panel derived from the engine state, with abnormal flags. | `engine.js` |
+| `vent.js` | Ventilator modes, waveforms, derived pressures, alarms. | none |
+| `ecg.js` | Rhythm generation and twelve-lead synthesis from the same beats. | none |
+| `docs.js` | Clinical record: timeline, vital sets, notes, structured SBAR. | none |
+| `evaluate.js` | Scoring: per-case criteria, criticals, safety findings, narration guard. | none |
+| `audio.js` | Synthesised monitor tones and alarms through Web Audio. | none |
+| `ui.js`, `patient-view.js`, `bedside.js` | Rendering: monitor, bedside, body map, panels. | engine outputs only |
+| `rooms.js`, `rooms/*.js`, `photos.js` | Room definition and the photograph for each case. | none |
+| `app.js` | Composition: wires the engine to the UI, runs the clock, drives the script beats. | everything |
+| `styles.css`, `index.html` | Presentation and the single page shell. | none |
 
-## Data flow per tick
+## Data flow
 
-1. `app.js` timer fires every 200 ms.
-2. `engine.step(state, 0.25 * speed)` advances disease, baroreflex, gas exchange, acid-base,
-   lactate, temperature, consciousness and rhythm.
-3. `ecg.advance(dt)` appends samples generated from the same state.
-4. Scenario script beats and crossing checks (first hypoxia, falling consciousness) write
-   **system** entries into the record.
-5. `ui.updateMonitor()` re-reads `state.v` and redraws. The ECG canvas is drawn on
-   `requestAnimationFrame`.
+```
+scenario profile -> createState() -> 600-step warm-up -> equilibrium
+                          |
+                          v
+        step(state, dt)  (one simulated second per tick, 1 Hz clock)
+                          |
+        +-----------------+------------------+-------------------+
+        |                 |                  |                   |
+   vitals/ECG        examination        labs, meds         case clocks
+        |                 |                  |                   |
+        +----------> record, monitor, bedside <-----------------+
+                          |
+                     evaluate()
+```
 
-## Freeze versus capture versus documentation
+## Determinism
 
-Four different things, deliberately kept apart:
+Every case is created from a fixed seed, so the same case replays identically: the same
+numbers, the same ECG morphology, the same random events. That is what lets a test assert a
+ten-minute trajectory and what lets a walk be reproduced from its output alone.
 
-- **Display freeze** stops drawing new samples on the canvas. The engine keeps stepping.
-- **Capture** copies the current strip into an ECG event record with its interpretation,
-  note and simulation time.
-- **Documentation** writes the event into the clinical timeline.
-- **Resume** returns the canvas to live drawing.
+## The case clock
 
-A test asserts that capturing does not change `state.p.t` or the heart rate.
+Each case owns its own deterioration, keyed to its id inside `step()`, so nothing a case
+does can move another case:
 
-## Adding a department
+- `er-sepsis-pneumonia`, `ward-uti`, `ltc-sepsis` - infection growth and a sepsis drive.
+- `ccu-fast-af` - a declared rhythm change, and decompensation while the rate is uncontrolled.
+- `obgyn-pph` - blood loss off the circulating volume.
+- `pacu-opioid` - opioid respiratory depression.
+- `nicu-apnoea` - apnoea with bradycardia.
+- `dialysis-hypotension` - ultrafiltration intolerance past a set volume, faster and harder
+  the faster the fluid comes off.
+- `surg-postop` - atelectasis while the pain score stays high.
+- `er-asthma`, `peds-asthma` - exhaustion if no bronchodilator is given.
 
-1. Add an entry to `DEPARTMENTS` in `patient.js` with purpose, equipment and workflow.
-2. Add one or more scenarios to `SCENARIOS`: a patient profile (the engine fields),
-   a briefing, objectives, references, scripted beats and the expected actions.
-3. If the department needs new physiology, add it to `engine.js` as parameters with
-   defaults, not as special cases in screens.
-4. If it needs new procedures, add step machines to `procedures.js`.
-5. If it needs new findings, add sites and rules to `findings.js`.
-6. Add tests to `tests.mjs` for every new clinical relationship you claim.
+## Boundaries that are enforced
 
-No screen code changes are needed for a new scenario that reuses existing procedures.
+- `engine.js` never touches the DOM, never reads a file, never calls a clock. Time is passed in.
+- `evaluate.js` reads the record and the state, never the screen.
+- A rule that names a clinical finding takes it from the case's own `wording` block, so one
+  case can never be told about another case's findings (a test asserts this).
+- The narration is not the student: a rule that scores an action requires an entry the
+  trainee made, and the two deliberate exceptions are marked in the code.
 
-## Rendering decisions and their reasons
+## Technology choices
 
-- **2D body map, not a 3D model.** The target device is a 4 GB Android phone on limited
-  data. A WebGL human model with anatomy, draping and touch-accurate auscultation points
-  is achievable on a desktop but would dominate the download and the frame budget on that
-  phone. The clinical value here is in the findings, not the mesh, so the body is a
-  layered SVG with precise hit regions. A 3D view is a later, optional layer behind the
-  same `findings.js` interface.
-- **No framework.** Plain ES modules keep the payload small, remove the build step and let
-  the same files be read and audited directly. The module boundaries above give the same
-  separation a framework would.
-- **Synthesised audio.** Recorded heart and lung sounds would add megabytes and could
-  contradict the monitor. Synthesis keeps sound tied to the same numbers.
+Plain ES modules, no framework, no build step, no dependencies. The reasons:
 
-## Determinism and testing
+- The target device is a phone with 4 GB of RAM on a metered connection: 155 KB gzipped of
+  application code, no framework runtime, no bundler.
+- The simulation must run offline once loaded, and it does: static files, no backend.
+- Nothing to install, nothing to upgrade, nothing to break in a year.
 
-`mulberry32` seeds every random draw, so a scenario replays identically from a seed.
-`tests.mjs` runs 18 tests with `node --test` over the clinical core: physiology
-relationships, the oxygen-haemoglobin curve, acid-base behaviour, deterioration,
-treatment response, ECG generation, freeze/capture isolation, examination findings,
-procedure validation, record separation and evaluation scoring.
+Three.js and WebGL were considered for a 3D patient and rejected for this device and this
+build: the honest ceiling is a photographic room, a body map and a bedside view, not an
+animated human. See `LIMITATIONS.md`.
