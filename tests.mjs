@@ -2267,3 +2267,21 @@ test('ice on a burn is a patient safety finding, and the Parkland volume is scor
   const rSmall = evaluate({ scenario: sc, state: s, record: small, procedures: [] });
   assert.equal(rSmall.items.find((i) => i.id === 'fluid-burn').status, 'partial');
 });
+
+test('the burn weeps plasma and the Parkland fluid replaces it', () => {
+  const sc = scenarioById('er-burns');
+  const start = () => { const s = createState({ ...sc.patient.profile }, 83, sc.id); s.p.monitor = { ecg: true, spo2: true, nibp: true }; return s; };
+  const dry = start();
+  const wet = start();
+  const opening = Math.round(dry.v.sbp);
+  for (let i = 0; i < 600; i += 1) { step(dry, 1); step(wet, 1); dry.p.t = i + 1; wet.p.t = i + 1; }
+  applyIntervention(wet, { type: 'fluid', ml: Math.round(2 * sc.patient.weightKg * sc.burnArea / 8) });
+  for (let i = 0; i < 120; i += 1) { step(dry, 1); step(wet, 1); }
+  // The case opens at the pressure its own handover gives, not one the model invented.
+  assert.ok(Math.abs(opening - 126) <= 2, `he opens at ${opening}, the handover says 126`);
+  // Without fluid he loses volume and the pressure with it.
+  assert.ok(dry.p.vol < wet.p.vol - 0.03, `no fluid ${dry.p.vol.toFixed(3)} vs fluid ${wet.p.vol.toFixed(3)}`);
+  assert.ok(dry.v.sbp < opening - 4, `without fluid the pressure fell only to ${Math.round(dry.v.sbp)} from ${opening}`);
+  // And the Parkland volume is the case's own arithmetic, not a round number.
+  assert.equal(Math.round(2 * sc.patient.weightKg * sc.burnArea), 4320);
+});
