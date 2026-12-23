@@ -1795,6 +1795,7 @@ export const SCENARIOS = [
     // saturating on air, and in a stroke oxygen is for hypoxaemia alone.
     oxygenNotRequired: true,
     oxygenTarget: { min: 94, max: 98 },
+    neuroDeficit: 'Right arm 2/5, right facial droop, speech slurred',
     difficulty: 'Core',
     minutes: 12,
     status: 'implemented',
