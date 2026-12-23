@@ -1,67 +1,67 @@
 # Performance report
 
+Build 56. Measured on 2026-12-23.
+
 ## Payload
 
-Measured on 2026-12-22 from the repository contents, gzip level 9. GitHub Pages serves
-these files with gzip or brotli, so the gzip column is what a phone actually downloads.
+Sizes from the repository; gzip level 9, which is what GitHub Pages serves a phone.
 
-| File | Raw bytes | Gzip bytes |
+| Group | Raw | Gzip |
 | --- | ---: | ---: |
-| index.html | 910 | 467 |
-| styles.css | 12,576 | 3,220 |
-| app.js | 37,047 | 10,213 |
-| engine.js | 16,316 | 5,851 |
-| ecg.js | 6,104 | 2,256 |
-| patient.js | 12,275 | 4,194 |
-| findings.js | 8,929 | 2,920 |
-| procedures.js | 13,223 | 4,102 |
-| docs.js | 4,189 | 1,464 |
-| evaluate.js | 10,169 | 3,416 |
-| audio.js | 6,222 | 1,717 |
-| ui.js | 6,352 | 2,456 |
-| icon.svg | 454 | 264 |
-| manifest.webmanifest | 426 | 293 |
-| **Total** | **135,192** | **42,833** |
+| `app.js` | 94,077 | 25,986 |
+| `patient.js` (18 cases) | 88,684 | 22,096 |
+| `evaluate.js` | 51,438 | 14,003 |
+| `engine.js` | 32,262 | 11,339 |
+| `photos.js` (case photographs) | 30,747 | 23,063 |
+| `styles.css` | 27,622 | 7,140 |
+| `procedures.js` | 26,709 | 7,495 |
+| `effects.js` | 21,674 | 6,109 |
+| `patient-view.js`, `bedside.js`, `ui.js` | 36,673 | 12,444 |
+| `meds.js`, `labs.js`, `vent.js`, `ecg.js` | 37,403 | 13,173 |
+| `departments.js`, `rooms.js`, `rooms/*.js`, `supplies.js` | ~11,000 | ~4,600 |
+| `docs.js`, `findings.js`, `audio.js`, `fullscreen.js`, `procedure-records.js` | 25,848 | 8,325 |
+| `index.html`, `manifest`, `icon` | ~2,100 | ~1,000 |
+| **Total** | **~482 KB** | **~155 KB** |
 
-For comparison, the existing NurseVerse V3 web entry bundle is about 2.9 MB raw / 0.83 MB
-gzip before any lesson content loads. This simulation is roughly 1.5% of that on the wire.
+`photos.js` is the largest single item after gzip because it carries the room photographs. It
+is the first thing to move behind a lazy load if the payload ever needs to shrink.
 
-There are **no third-party requests**: no CDN, no fonts, no analytics, no images beyond the
-SVG icon. One origin, fourteen files.
+## Page load at phone width
 
-## Frame and CPU behaviour
+Measured on the live site at 390 by 844 with the mobile viewport preset, HTTP cache warm:
 
-- The clinical engine steps four times per second (`SIM_DT = 0.25`), independent of the
-  render rate.
-- The ECG canvas is redrawn on `requestAnimationFrame`, but each frame only draws the
-  pre-generated sample buffer: one polyline plus the grid. No per-frame clinical maths.
-- The vitals panel re-renders six small cards four times per second.
-- Memory: the ECG ring buffer is 1,500 floats (6 seconds at 250 Hz). Nothing grows over a
-  session except the clinical record's text entries.
+| Metric | Value |
+| --- | ---: |
+| Time to first byte | 422 ms |
+| DOM content loaded | 462 ms |
+| Load event | 485 ms |
+| Requests | 27 |
+| Decoded bytes | 583 KB |
 
-## Target device
+A cold first visit adds the 155 KB gzip transfer above. The first byte dominates; parsing and
+execution of 583 KB of modules costs about 40 ms on the server-side browser used for the
+measurement.
 
-The intended device is an OPPO A17 (4 GB RAM, MediaTek Helio G35, Android, metered mobile
-data). Design decisions made for it:
+## Simulation cost
 
-- No framework and no build step, so the first paint does not wait for a hydration pass.
-- 2D SVG body map instead of a WebGL model, which keeps the payload and the GPU load low.
-- Audio synthesised with the Web Audio API instead of downloaded samples.
-- Single-column layout from 320 px up, with 44 px minimum touch targets.
+Measured in Node on the development machine, all eighteen cases:
 
-## What has and has not been measured
+| Workload | Cost |
+| --- | ---: |
+| 600 simulated seconds, per case | mean 9.7 ms, worst 20.9 ms |
+| One simulated second | about 0.016 ms |
+| 6,000 steps at dt = 0.1 (ten minutes at 10 Hz) | 70 ms |
 
-- **Measured:** payload sizes above; the app was loaded and exercised in a real browser
-  session at the live URL, including the monitor, examination, procedures and evaluation.
-- **Not measured:** frame rate and battery on the physical OPPO A17, and behaviour on a
-  throttled 3G connection. Those need a session on the actual phone. Until then, treat the
-  performance claims here as payload facts, not device benchmarks.
+The engine costs a fraction of one percent of a phone's frame budget at the 1 Hz clock the
+application actually uses. Rendering, not physiology, is the cost.
 
-## Platform limits that are documented, not hidden
+## What this does not measure
 
-- Web Audio needs a user gesture to start; the first tap enables it.
-- On iOS Safari, audio started from a `pointerdown` handler is reliable; autoplay is not
-  attempted.
-- The monitor is a single lead by design; no 12-lead rendering exists.
-- Canvas uses device-pixel-ratio scaling capped at 2 to avoid overdrawing on high-density
-  screens.
+- Frame rate on the target phone. The renderer was exercised in a desktop browser with a phone
+  viewport, which is not the same as a phone GPU.
+- Memory on the target phone.
+- Battery and thermal behaviour over a long session.
+- Behaviour on a slow or lossy connection beyond the gzip figure.
+
+Those are the numbers a real device would have to produce, and they are not in this report
+because they have not been measured.
