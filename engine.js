@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=59';
+import { defaultVent, ventDerived } from './vent.js?v=60';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -260,6 +260,11 @@ export function recompute(state) {
 
   // Consciousness: driven by cerebral perfusion, oxygenation, glucose, fever.
   let cTarget = p.adultNeuro === false ? 1 : consciousnessTarget(p, h, spo2);
+  // A case can hold the conscious level down and let it fall: a stroke in
+  // evolution is drowsy at the start and worse later, and the perfusion model
+  // alone would have him fully alert because his pressure and saturation are
+  // holding. The ceiling comes from the case and is keyed to its id.
+  if (p.neuroCeiling !== undefined && p.neuroCeiling !== null) cTarget = Math.min(cTarget, p.neuroCeiling);
   if (p.sedated) cTarget = Math.min(cTarget, 0.35); // sedation, not the patient's own level of alertness
   // An opioid holds the patient down whatever the perfusion and the oxygen say:
   // a man who is breathing badly is also not fully awake, and the sedation does
@@ -521,6 +526,20 @@ export function step(state, dt) {
     // drive returns.
     const highFlow = (p.fio2 ?? 0.21) >= 0.35;
     p.respDriveExtra = highFlow ? -11 : 0;
+  }
+
+  // ---- Stroke: the brain that is being lost ---------------------------------
+  // A clot does not wait for the notes to be written. His conscious level falls
+  // with the clock from the moment the case starts, keyed to this case's id so
+  // no other case can drift. That is what makes recording the GCS twice worth
+  // anything: the second set shows him worse than the first. Nothing here
+  // touches the pressure - the case's own rule scores what happens if the
+  // student treats it down.
+  if (!p.warmup && state.scenarioId === 'ward-stroke') {
+    // Set as a ceiling, not as a subtraction: the tick pulls the conscious level
+    // back towards its target, so a one-off subtraction is erased within seconds.
+    const ceiling = (p.neuroCeilingBase ?? 0.82) - 0.00035 * p.t;
+    p.neuroCeiling = clamp(ceiling, 0.35, 1);
   }
 
   // ---- Untreated bronchospasm ----------------------------------------------
