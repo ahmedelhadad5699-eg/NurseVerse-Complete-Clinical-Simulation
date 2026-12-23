@@ -11,7 +11,7 @@
  * fibrillation, asystole, and PEA (organised rhythm with no output).
  */
 
-import { clamp, mulberry32 } from './engine.js?v=80';
+import { clamp, mulberry32 } from './engine.js?v=81';
 
 export const SAMPLE_RATE = 250;
 export const STRIP_SECONDS = 6;
