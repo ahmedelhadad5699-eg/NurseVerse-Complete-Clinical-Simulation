@@ -207,6 +207,26 @@ export const FORMULARY = [
     },
   },
   {
+    id: 'magnesium',
+    name: 'Magnesium sulphate',
+    strength: '4 g in 100 mL over 20 minutes',
+    unit: 'g',
+    minDose: 4,
+    maxDose: 4,
+    route: 'IV',
+    routes: ['IV'],
+    needsIv: true,
+    indications: ['pre-eclampsia'],
+    timing: 'Loading dose over twenty minutes, then a maintenance infusion',
+    note: 'The drug that prevents and treats an eclamptic seizure. It is not a blood pressure drug: it is given for the seizure risk, and the loading dose runs over twenty minutes with the reflexes, the breathing and the urine output watched.',
+    apply(state, dose) {
+      const p = state.p;
+      p.flags.magnesiumGiven = true;
+      p.svr = Math.max(0.6, p.svr * 0.94);
+      return { message: 'Magnesium sulphate loading dose running over twenty minutes.', note: 'Seizure prophylaxis started.' };
+    },
+  },
+  {
     id: 'metoprolol',
     name: 'Metoprolol',
     strength: '5 mg in 5 mL',
