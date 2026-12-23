@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=73';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=73';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=73';
-import { examine, siteById } from './findings.js?v=73';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=73';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=73';
-import { evaluate } from './evaluate.js?v=73';
-import { ClinicalAudio } from './audio.js?v=73';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=73';
-import { PHOTOS } from './photos.js?v=73';
-import { loadRoom, isRoom } from './rooms.js?v=73';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=73';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=73';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=73';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=73';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=73';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=73';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=73';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=73';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=74';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=74';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=74';
+import { examine, siteById } from './findings.js?v=74';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=74';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=74';
+import { evaluate } from './evaluate.js?v=74';
+import { ClinicalAudio } from './audio.js?v=74';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=74';
+import { PHOTOS } from './photos.js?v=74';
+import { loadRoom, isRoom } from './rooms.js?v=74';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=74';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=74';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=74';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=74';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=74';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=74';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=74';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=74';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -628,6 +628,9 @@ function renderCarePane() {
     ${(app.scenario.expected || []).some((e) => e.id === 'weight') ? '<button class="btn btn-line" data-act="weigh-child">Weigh him</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'fluid-weight') ? `<button class="btn btn-line" data-act="weight-bolus">Give ${Math.round(20 * (app.scenario.patient.weightKg || 12))} mL (20 mL/kg) of crystalloid</button>` : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'oral-rehydration') ? '<button class="btn btn-line" data-act="oral-fluid">Give oral rehydration solution in small sips</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'fetal-heart') ? '<button class="btn btn-line" data-act="fetal-heart">Listen to the fetal heart with the Doppler</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'left-lateral') ? '<button class="btn btn-line" data-act="left-lateral">Turn her onto her left side</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'stop-oxytocin') ? '<button class="btn btn-line" data-act="stop-oxytocin">Stop the oxytocin</button>' : ''}
     ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>' : ''}
     ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
@@ -1451,6 +1454,25 @@ document.addEventListener('click', (ev) => {
     const loss = Math.round(((before - w) / before) * 100);
     app.record.recordAssessment(p.t, 'Weight', `Weighed ${w} kg against ${before} kg last week: ${loss} per cent lost, which is the dehydration measured rather than estimated.`);
     toast($('#toast-host'), `${w} kg, ${loss}% down on last week`, 'ok');
+    renderCarePane();
+  } else if (act === 'fetal-heart') {
+    const p = app.engine.p;
+    const fhr = app.engine.v.fetalHr ?? 0;
+    const note = fhr > 160 ? 'above the normal range of 110 to 160' : fhr < 110 ? 'below the normal range of 110 to 160' : 'within the normal range';
+    app.record.recordAssessment(p.t, 'Fetal heart', `Fetal heart heard with the Doppler: ${fhr} beats per minute, ${note}.`);
+    toast($('#toast-host'), `Fetal heart ${fhr} bpm`, fhr > 160 || fhr < 110 ? 'warn' : 'ok');
+    renderCarePane();
+  } else if (act === 'left-lateral') {
+    const p = app.engine.p;
+    p.flags.leftLateral = true;
+    app.record.recordIntervention(p.t, 'Turned onto her left side, with a wedge under the hip. The fetal heart is being listened to again after the change.');
+    toast($('#toast-host'), 'Left lateral position', 'ok');
+    renderCarePane();
+  } else if (act === 'stop-oxytocin') {
+    const p = app.engine.p;
+    p.flags.oxytocinStopped = true;
+    app.record.recordIntervention(p.t, 'Oxytocin infusion stopped. The uterus is being rested and the fetal heart is being watched.');
+    toast($('#toast-host'), 'Oxytocin stopped', 'ok');
     renderCarePane();
   } else if (act === 'oral-fluid') {
     const p = app.engine.p;
