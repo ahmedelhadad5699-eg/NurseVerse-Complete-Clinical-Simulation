@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=69';
+import { defaultVent, ventDerived } from './vent.js?v=70';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -534,6 +534,15 @@ export function step(state, dt) {
     // drive returns.
     const highFlow = (p.fio2 ?? 0.21) >= 0.35;
     p.respDriveExtra = highFlow ? -11 : 0;
+  }
+
+  // ---- The cold newborn ------------------------------------------------------
+  // A newborn who is cold does not warm up by himself: he is cold because he
+  // cannot feed, and he cannot feed because he is cold. Without this the model
+  // brought him up to 36.8 within ten minutes and the teaching evaporated. The
+  // temperature holds until the student warms him, and then it comes up.
+  if (!p.warmup && state.scenarioId === 'obgyn-newborn' && !p.flags.warmed) {
+    p.temp = Math.min(p.temp, 36.15);
   }
 
   // ---- Postoperative bleeding: the drain keeps filling -----------------------
