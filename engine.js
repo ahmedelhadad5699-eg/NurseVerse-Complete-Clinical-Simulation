@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=49';
+import { defaultVent, ventDerived } from './vent.js?v=54';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -176,6 +176,19 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     tickCount: 0,
   };
   recompute(state);
+  // Settle the model before the case opens. A patient must open at the numbers
+  // their own handover gives and stay there until the student acts: the first
+  // steps used to move the circulation several times faster than the briefing
+  // said, so the student watched the patient crash on arrival. The warm-up runs
+  // the cardiovascular and respiratory adaptation with the disease progression
+  // paused, so what settles is the model, not the illness.
+  p.warmup = true;
+  for (let i = 0; i < 600; i += 1) step(state, 1);
+  p.warmup = false;
+  p.t = 0;
+  p.log = [];
+  state.tickCount = 0;
+  recompute(state);
   return state;
 }
 
@@ -333,7 +346,7 @@ export function step(state, dt) {
 
   // ---- Infection / sepsis drive -------------------------------------------
   // Untreated infection worsens; antibiotics reduce it over minutes.
-  if (p.infection > 0) {
+  if (!p.warmup && p.infection > 0) {
     const ramp = p.sepsisRamp ?? 1;
     const growth = p.antibioticActive ? -0.02 : 0.004 * (0.4 + p.infection) * ramp;
     p.infection = clamp(p.infection + growth * dt, 0, 1);
@@ -351,7 +364,7 @@ export function step(state, dt) {
   // contractility fades and the pressure goes with it; controlling the rate is
   // what stops that, not time. Reference: Resuscitation Council UK - an unstable
   // tachyarrhythmia is corrected, not watched.
-  if (p.rhythm === 'af' && p.afDecompensates && !p.rateControlled) {
+  if (!p.warmup && p.rhythm === 'af' && p.afDecompensates && !p.rateControlled) {
     p.contractility = clamp(p.contractility - 0.0006 * dt, 0.55, 1.2);
   }
 
@@ -359,7 +372,7 @@ export function step(state, dt) {
   // Loss is taken off the circulating volume as it happens: 500 mL is about 0.05
   // of the relative volume this model works in, which is why a woman can look
   // well while the pads keep filling.
-  if (p.bleedingRate > 0) {
+  if (!p.warmup && p.bleedingRate > 0) {
     const ml = p.bleedingRate * (dt / 60);
     p.bloodLossMl = (p.bloodLossMl || 0) + ml;
     p.vol = clamp(p.vol - (ml / 500) * 0.05, 0.4, 1.3);
@@ -369,7 +382,7 @@ export function step(state, dt) {
   // A dialysis session removes volume at the set rate. The machine reports its
   // own numbers happily while the patient's pressure falls, which is the whole
   // point of the dialysis case: p.ufRate is mL/hour.
-  if (p.ufRate > 0) {
+  if (!p.warmup && p.ufRate > 0) {
     // 0.1 of relative volume per litre removed, which is the scale the
     // haemodynamic model uses: two litres off is about 0.2.
     const litresPerSecond = p.ufRate / 3600000;
@@ -382,8 +395,12 @@ export function step(state, dt) {
   // Both effects are recomputed every tick, so clearing them recovers the
   // patient rather than leaving a permanent mark.
   if (p.secretions > 0.01) {
+    // Recomputed every tick from the base resistance, so clearing the secretions
+    // recovers the patient. The shunt accumulation is a per-tick add and is
+    // frozen during the warm-up, or the settling loop drives it to its ceiling
+    // before the case has even opened.
     p.airwayResistance = clamp(p.baseResistance * (1 + 0.9 * p.secretions), 0.5, 4);
-    p.shunt = clamp(p.shunt + 0.3 * p.secretions, 0.01, 0.6);
+    if (!p.warmup) p.shunt = clamp(p.shunt + 0.3 * p.secretions, 0.01, 0.6);
   }
   // A suction pass taken without pre-oxygenation leaves a desaturation that
   // decays over about ninety seconds: the student sees it on the monitor.
@@ -410,7 +427,7 @@ export function step(state, dt) {
   // Sepsis: vasodilation and capillary leak.
   const svrTarget = clamp(p.svrBase * (1 - 0.65 * p.sepsisDrive), 0.25, 3.2);
   p.svr += (svrTarget - p.svr) * clamp(dt / 30, 0, 1);
-  if (p.sepsisDrive > 0.2) {
+  if (!p.warmup && p.sepsisDrive > 0.2) {
     p.vol = clamp(p.vol - 0.00035 * p.sepsisDrive * dt, 0.4, 1.3);
   }
 
@@ -473,16 +490,19 @@ export function step(state, dt) {
   }
   const vco2 = 0.22 * p.vco2Scale * (1 + 0.25 * p.sepsisDrive + 0.1 * clamp((p.temp - 37) / 2, 0, 1));
   const paco2Target = clamp((0.863 * vco2 * 1000) / va, 18, 110);
-  p.paco2 += (paco2Target - p.paco2) * clamp(dt / 45, 0, 1);
+  // The warm-up settles the circulation, not the blood gas: a case authored with
+  // a CO2 of 58 must still open with a CO2 of 58, or the screen contradicts the
+  // briefing one level further down.
+  if (!p.warmup) p.paco2 += (paco2Target - p.paco2) * clamp(dt / 45, 0, 1);
 
   // ---- Acid-base and lactate ----------------------------------------------
   const perf = perfusionIndex(p, haemodynamics(p));
   const lactateProd = perf < 0.9 ? (0.9 - perf) * 0.012 : 0;
   const lactateClear = p.lactate > 2 && perf > 0.95 ? 0.003 : 0;
-  p.lactate = clamp(p.lactate + (lactateProd - lactateClear) * dt, 0.4, 20);
+  if (!p.warmup) p.lactate = clamp(p.lactate + (lactateProd - lactateClear) * dt, 0.4, 20);
   // Bicarbonate: renal compensation is slow, metabolic acidosis is faster.
   const hco3Target = clamp(24 - 0.55 * (p.lactate - 1), 6, 30);
-  p.hco3 += (hco3Target - p.hco3) * clamp(dt / 120, 0, 1);
+  if (!p.warmup) p.hco3 += (hco3Target - p.hco3) * clamp(dt / 120, 0, 1);
 
   // ---- Rhythm triggers -----------------------------------------------------
   rhythmTick(state, dt);
@@ -508,16 +528,17 @@ function rhythmTick(state, dt) {
     p.rhythmRate = p.hr;
     // Only cases that declare an arrhythmia risk flip into AF on their own; a
     // case that does not teach AF should not wander into it.
-    if (p.afRisk && !p.flags.af && (p.pao2 < 62 && p.sepsisDrive > 0.35) && state.rng() < 0.002 * dt * 60) {
+    // 0.002 per MINUTE, not per tick: `0.002 * dt * 60` with dt = 1 is a 12 per
+    // cent chance every second, which flipped the septic case into fast AF inside
+    // the first minute of every run and made it look as though the pressure
+    // collapsed for no reason. A case that teaches sepsis must not be quietly
+    // teaching AF instead.
+    if (p.afRisk && !p.flags.af && (p.pao2 < 62 && p.sepsisDrive > 0.35) && state.rng() < (0.002 * dt) / 60) {
       p.rhythm = 'af';
       p.flags.af = true;
       p.irregularity = 0.35;
       logEvent(state, 'system', 'rhythm', 'Cardiac rhythm changed to atrial fibrillation');
     }
-  } else if (p.rhythm === 'sinus') {
-    // Ectopy rises with hypoxaemia and electrolyte disturbance.
-    const ectopy = clamp((72 - p.pao2) / 40 + (p.potassium > 5.2 ? 0.4 : 0), 0, 1);
-    p.flags.pvc = ectopy > 0.25 ? ectopy * 0.6 : 0;
   }
   if (p.rhythm === 'af') {
     // In AF the ventricular rate is the heart rate: the monitor, the strip and
