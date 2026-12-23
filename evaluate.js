@@ -364,6 +364,9 @@ export function evaluate({ scenario, state, record, procedures }) {
     position: () => {
       const sat = Boolean(state.p && state.p.flags && state.p.flags.satUp);
       if (sat) return { status: 'missed', explanation: 'He was sat upright for the back pain. Upright there is nothing compressing the puncture, and the bleeding gets worse.', critical: true };
+      // This one is an omission, not an action: the harm is sitting him up, and a
+      // student who has not touched him has not done that harm. What they did not
+      // do is carried by pressure, fluid and escalation - all of them misses.
       const entry = record.entries.find((x) => /flat|supine|lie (him )?flat|head (of the bed )?down|not sit/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'He stayed flat with the site compressed, which is what keeps the pressure on the puncture.' }
@@ -388,10 +391,12 @@ export function evaluate({ scenario, state, record, procedures }) {
     'position-flat': () => {
       const sat = Boolean(state.p && state.p.flags && state.p.flags.satUp);
       if (sat) return { status: 'missed', explanation: 'She was sat up to help her breathe. In a patient this vasodilated, upright empties the heart and the pressure falls further - the position can kill before the airway does.', critical: true };
+      // Same rule as the cath lab: laying her flat is the action, and an empty
+      // record does not earn it. This criterion used to be met by inaction.
       const flat = record.entries.find((x) => /flat|supine|legs (up|raised)|lay (her )?down|laid/i.test(x.text));
       return flat
         ? { status: 'met', explanation: 'She was laid flat with the legs up, which is what keeps blood returning to the heart while the adrenaline works.' }
-        : { status: 'met', explanation: 'She was not sat up, so nothing made the circulation worse.' };
+        : { status: 'missed', explanation: 'She was never laid flat. In a patient this vasodilated, upright empties the heart, so the position is part of the treatment and not something that happens by itself.', critical: true };
     },
     'postural-bp': () => {
       const entry = record.entries.find((x) => /ly(ing|ing down)|sitting|supine/i.test(x.text) && /\d{2,3}\/\d{2,3}/.test(x.text)
