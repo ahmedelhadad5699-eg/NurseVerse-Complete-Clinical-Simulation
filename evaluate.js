@@ -59,6 +59,13 @@ export function evaluate({ scenario, state, record, procedures }) {
       const target = (scenario.oxygenTarget && scenario.oxygenTarget.min) ?? 94;
       const targetText = scenario.oxygenTarget ? `${scenario.oxygenTarget.min}-${scenario.oxygenTarget.max}%` : '94-98%';
       const finalSpo2 = state.v.spo2;
+      const ceiling = (scenario.oxygenTarget && scenario.oxygenTarget.max) ?? null;
+      // A target with a top as well as a bottom: in a patient who retains CO2,
+      // too much oxygen removes the drive that is keeping him breathing, so
+      // overshooting is a finding and not a success.
+      if (ceiling !== null && finalSpo2 > ceiling + 2) {
+        return { status: 'partial', explanation: `Oxygen was started and the saturation went to ${finalSpo2}%, above the ${targetText} target for this patient. In a patient who retains carbon dioxide that removes his hypoxic drive.` };
+      }
       return finalSpo2 >= target
         ? { status: 'met', explanation: `Oxygen was started and the saturation recovered to ${finalSpo2}%, inside the ${targetText} target for this patient.` }
         : { status: 'partial', explanation: `Oxygen was started but the saturation stayed at ${finalSpo2}%, below the ${targetText} target for this patient.` };
