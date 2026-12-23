@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=54';
+import { defaultVent, ventDerived } from './vent.js?v=55';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -402,6 +402,36 @@ export function step(state, dt) {
     p.airwayResistance = clamp(p.baseResistance * (1 + 0.9 * p.secretions), 0.5, 4);
     if (!p.warmup) p.shunt = clamp(p.shunt + 0.3 * p.secretions, 0.01, 0.6);
   }
+  // ---- Untreated pain after surgery ----------------------------------------
+  // Shallow breathing from unrelieved pain lets the bases collapse: the shunt
+  // creeps up while the pain is high and recovers when it is treated. This is
+  // the post-operative case's own clock, keyed to its id, so no other case can
+  // drift because of it. Rate chosen so the saturation falls about a point a
+  // minute while the pain score is six or more.
+  if (!p.warmup && state.scenarioId === 'surg-postop') {
+    const pain = p.painScore ?? 0;
+    if (pain >= 6) p.atelectasis = clamp((p.atelectasis ?? 0) + 0.00022 * dt, 0, 0.18);
+    else if (pain <= 5) p.atelectasis = clamp((p.atelectasis ?? 0) - 0.0003 * dt, 0, 0.18);
+    p.shunt = clamp(p.shuntBase * (1 + 0.55 * p.infection) + (p.atelectasis ?? 0), 0, 0.55);
+  }
+
+  // ---- Untreated bronchospasm ----------------------------------------------
+  // The asthma cases say what happens if the wheeze is not treated: the patient
+  // tires, the rate falls and the chest goes quiet. That belongs to the model,
+  // not to the browser - it used to live in app.js, which meant a headless walk
+  // never saw it and the paediatric case never had it at all. Bronchodilator
+  // administration clears the flag (see meds.js).
+  if (!p.warmup && (state.scenarioId === 'er-asthma' || state.scenarioId === 'peds-asthma')) {
+    const onset = state.scenarioId === 'peds-asthma' ? 180 : 300;
+    if (!p.flags.bronchodilatorGiven && p.t >= onset && !p.flags.fatigue) {
+      p.flags.fatigue = true;
+      p.flags.silentChest = true;
+      p.compliance = Math.min(p.compliance, 0.5);
+      p.shunt = clamp(p.shunt + 0.03, 0.01, 0.55);
+      logEvent(state, 'system', 'deterioration', 'The work of breathing is falling and the chest is quieter. This is exhaustion, not improvement.');
+    }
+  }
+
   // A suction pass taken without pre-oxygenation leaves a desaturation that
   // decays over about ninety seconds: the student sees it on the monitor.
   if (p.hypoxiaPenalty > 0) {
@@ -452,11 +482,18 @@ export function step(state, dt) {
   // breathes fast without hypoxaemia and before the CO2 has had time to rise,
   // which this engine otherwise cannot produce.
   const rrTargetBase = clamp((13 + (p.respDriveExtra ?? 0) + hypoxicDrive + co2Drive + acidDrive + workDrive) * fatigueFactor, 6, 44);
+  // A tiring patient cannot hold a fast rate however loud the drive gets: the
+  // rate falls as the muscles give out, which is why a falling rate in asthma is
+  // a warning and not an improvement. Without this cap the hypoxic drive keeps
+  // pushing the rate up while the patient is supposed to be exhausted.
+  const fatigued = Boolean(p.flags && p.flags.fatigue);
+  const rrCeiling = fatigued ? (state.scenarioId === 'peds-asthma' ? 34 : 30) : 44;
+  const rrTargetCapped = Math.min(rrTargetBase, rrCeiling);
   // Opioid effect (case-level, default off). The drive is blunted, so the rate
   // falls while the CO2 climbs, and a saturation held up by oxygen is not
   // reassurance: the problem is the breathing, not the oxygen.
   const opioidDrive = clamp(p.opioidDrive ?? 0, 0, 0.9);
-  const rrTarget = Math.max(3, rrTargetBase * (1 - opioidDrive));
+  const rrTarget = Math.max(3, rrTargetCapped * (1 - opioidDrive));
   if (p.apnoea) {
     // Apnoea of prematurity: the drive is there, the breath is not. The rate
     // falls to nothing, the saturation follows it down, and a neonate answers
