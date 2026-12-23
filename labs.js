@@ -110,11 +110,27 @@ export function labPanel(state) {
     {
       id: 'wcc',
       name: 'White cell count',
-      value: Math.round((4 + 12 * infection) * 10) / 10,
+      value: Math.round(((p.labOverrides && p.labOverrides.wcc) ?? (4 + 12 * infection)) * 10) / 10,
       unit: 'x10^9/L',
       low: 4,
       high: 11,
-      meaning: infection > 0.5 ? 'Leucocytosis: consistent with infection. It supports the picture, it does not make the diagnosis.' : 'Within range.',
+      // A case can declare its own count: a neutropenic patient's white cells do
+      // not rise with the infection, and a model that always raises them would
+      // teach that a normal count rules sepsis out.
+      meaning: (p.labOverrides && p.labOverrides.wcc !== undefined)
+        ? 'Low. In a patient whose marrow is suppressed, this is the finding that makes a temperature an emergency: there are not enough cells to make the usual signs.'
+        : infection > 0.5 ? 'Leucocytosis: consistent with infection. It supports the picture, it does not make the diagnosis.' : 'Within range.',
+    },
+    {
+      id: 'neutrophils',
+      name: 'Neutrophils',
+      value: Math.round(((p.labOverrides && p.labOverrides.neutrophils) ?? (2 + 8 * infection)) * 10) / 10,
+      unit: 'x10^9/L',
+      low: 2,
+      high: 7.5,
+      meaning: (p.labOverrides && p.labOverrides.neutrophils !== undefined && p.labOverrides.neutrophils < 1)
+        ? 'Neutropenia. Below 1.0 the patient cannot mount a response, so a temperature may be the only sign of a bloodstream infection, and it is an emergency.'
+        : 'Within range for a patient who can mount a response.',
     },
     {
       id: 'crp',
