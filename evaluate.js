@@ -596,8 +596,33 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'Oral rehydration was started, which is the right route once the circulation is safe.' }
         : { status: 'missed', explanation: 'No oral rehydration was started. Once the bolus has him safe, the fluid he needs is by mouth, in small frequent amounts.' };
     },
+    'fetal-heart': () => {
+      // The fetal heart is a reading the student takes. It is met only by their
+      // own recorded auscultation or monitor reading, and the case asks for it
+      // twice because a single rate says nothing about a heart that is
+      // decelerating.
+      const reads = record.entries.filter((x) => x.source === 'trainee' && /fetal heart|\bFHR\b|fetal (rate|bpm)|doppler/i.test(x.text) && /\d{2,3}/.test(x.text));
+      if (!reads.length) return { status: 'missed', explanation: 'The fetal heart was never listened to. It is the one observation that decides this labour, and it is taken with a Doppler or read off the monitor, not assumed.' };
+      return reads.length >= 2
+        ? { status: 'met', explanation: `The fetal heart was recorded ${reads.length} times, which is how a rate that is falling or decelerating is seen at all.` }
+        : { status: 'partial', explanation: 'The fetal heart was recorded once. A single rate cannot show decelerations, and a heart that is recovering between contractions looks normal for most of the minute.' };
+    },
+    'left-lateral': () => {
+      const hit = record.entries.find((x) => x.source === 'trainee' && /left lateral|left side|on her left|lateral position|tilt(ed)? (her|the bed)/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'She was turned onto her left side, which takes the weight of the uterus off the vena cava and improves the blood flow to the placenta.' }
+        : { status: 'missed', explanation: 'She was left on her back. A labouring woman flat on her back has her vena cava compressed by the uterus, and the placenta gets less blood for it.' };
+    },
+    'stop-oxytocin': () => {
+      const hit = record.entries.find((x) => x.source === 'trainee' && /stop(ped|ping)? (the )?(syntocinon|oxytocin|infusion|drip)|oxytocin (stopped|off|held)|syntocinon (stopped|off)/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The oxytocin was stopped, which rests the uterus and takes the pressure off a placenta that is already struggling.' }
+        : { status: 'missed', explanation: 'The oxytocin was left running. A hyperstimulated uterus cuts the placental blood supply with every contraction, and the fetal heart is showing it.' };
+    },
     escalation: () => {
-      const entry = record.entries.find((x) => /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
+      // The trainee's own act only. The case's briefing says "call the obstetric
+      // team" - a case that pays itself for the escalation teaches nothing.
+      const entry = record.entries.find((x) => x.source === 'trainee' && /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'Escalation to the team was recorded.' }
         : { status: 'missed', explanation: `Nothing was escalated. ${finding('escalation', 'The team needs to know before the patient deteriorates further.')}` };
