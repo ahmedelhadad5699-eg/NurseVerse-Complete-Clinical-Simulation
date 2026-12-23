@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=80';
+import { defaultVent, ventDerived } from './vent.js?v=81';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -130,6 +130,8 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // Plasma lost through a burn, as a fraction of circulating volume per second.
     // Default 0, so only a case that declares a burn loses volume this way.
     burnLoss: profile.burnLoss ?? 0,
+    // Extra breaths a case adds for pain, anxiety or a splinted chest (default 0).
+    rrDrive: profile.rrDrive ?? 0,
     paco2: profile.paco2 ?? 40,
     pao2: profile.pao2 ?? 95,
     // Metabolic / infection
@@ -687,7 +689,11 @@ export function step(state, dt) {
   // falls while the CO2 climbs, and a saturation held up by oxygen is not
   // reassurance: the problem is the breathing, not the oxygen.
   const opioidDrive = clamp(p.opioidDrive ?? 0, 0, 0.9);
-  const rrTarget = Math.max(3, rrTargetCapped * (1 - opioidDrive));
+  // Pain and anxiety drive the rate up in a way the CO2 loop cannot see: a
+  // case can add breaths of its own (default 0), which is how a burned man in
+  // pain is tachypnoeic with a normal CO2 rather than breathing 14.
+  const rrDrive = p.rrDrive ?? 0;
+  const rrTarget = Math.max(3, rrTargetCapped * (1 - opioidDrive) + rrDrive);
   if (p.apnoea) {
     // Apnoea of prematurity: the drive is there, the breath is not. The rate
     // falls to nothing, the saturation follows it down, and a neonate answers
