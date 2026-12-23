@@ -2285,3 +2285,57 @@ test('the burn weeps plasma and the Parkland fluid replaces it', () => {
   // And the Parkland volume is the case's own arithmetic, not a round number.
   assert.equal(Math.round(2 * sc.patient.weightKg * sc.burnArea), 4320);
 });
+
+// ---- Every action that claims to change the patient must change the engine ----
+//
+// The IV bypass, the warmth criterion and the Parkland button were one class of
+// defect: something told the student it had done a thing to the patient and
+// nothing reached the model. The suite cannot click, but it can read app.js and
+// ask of every action: does this branch move the engine, or is it on the list of
+// branches that are honestly record-only, with a reason?
+const RECORD_ONLY = new Map(Object.entries({
+  // Navigation, panels, modals and view state: nothing is claimed about the patient.
+  start: 'opens the case', tab: 'switches pane', attach: 'attaches a probe to the view', 'attach-more': 'attaches a probe to the view',
+  freeze: 'freezes the trace on screen', lead: 'selects a lead', calipers: 'measures the trace',
+  'ecg-view': 'changes the trace view', capture: 'captures the trace', 'record-vitals': 'copies the monitor into the record',
+  zoom: 'view only', pan: 'view only', supplies: 'opens the tray', 'take-supply': 'takes an item off the tray',
+  'check-id': 'checks identity', proc: 'opens the procedure', 'close-modal': 'closes a panel',
+  pause: 'pauses the clock', speed: 'clock speed', mute: 'audio', fullscreen: 'view only', 'exit-fullscreen': 'view only',
+  exit: 'leaves the case', again: 'restarts', 'back-select': 'goes back', 'save-note': 'writes the note', 'prefill-note': 'drafts the note',
+  'prefill-sbar': 'drafts the handover', 'save-sbar': 'saves the handover', 'explain-parent': 'talks to the parent',
+  // Assessments and documentation: they read the patient and write it down.
+  'assess-pain': 'assesses pain', 'ask-symptoms': 'takes a history', 'neuro-obs': 'does a set of observations',
+  'fetal-heart': 'listens to the fetal heart', 'urine-protein': 'dips the urine', 'burn-area': 'estimates the area',
+  'weigh-child': 'weighs the child', 'weight-dose': 'works the dose out from the weight', 'feed-check': 'watches a feed',
+  'drain-check': 'measures the drain', 'last-well': 'takes a history', 'falls-screen': 'screens for falls risk',
+  'assess-sedation': 'scores sedation', 'check-art-line': 'checks the arterial line', labs: 'sends and reads labs',
+  escalate: 'escalates to a colleague', 'hand-wash': 'washes hands', 'hand-gel': 'cleans hands',
+  technique: 'chooses how to examine', 'med-pick': 'opens the medication check', end: 'ends the case and scores it',
+}));
+
+test('every action that claims to change the patient moves the engine', () => {
+  const src = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  const branches = [...src.matchAll(/\}?\s*else if \(act === '([a-z0-9-]+)'\) \{|\bif \(act === '([a-z0-9-]+)'\) \{/g)];
+  // Either a helper that reaches the engine, or an assignment to a parameter.
+  // `p` is the usual alias for app.engine.p inside a branch, and the clock (p.t)
+  // is not a clinical number, so it does not count as one.
+  const moves = new RegExp([
+    'applyIntervention\\(' , 'administer\\(' , 'applyBedsideEffect\\(' , 'applyProcedureAction\\(' , 'startProcedure\\(' ,
+    'giveMedication\\(' , 'doIntervention\\(' ,
+    // An assignment to a parameter of the model: app.engine.p.x, a nested
+    // p.vent.mode, or the usual alias `p` / `v` for app.engine.p inside a
+    // branch. The clock (p.t) is not a clinical number.
+    '\\b(?:app\\.engine\\.p|p|v)(?:\\.[A-Za-z0-9_]+)+ *[-+*/]?=(?!=)',
+  ].join('|'));
+  const unaccounted = [];
+  branches.forEach((m, idx) => {
+    const id = m[1] || m[2];
+    const from = m.index + m[0].length;
+    const next = branches[idx + 1] ? branches[idx + 1].index : src.length;
+    const body = src.slice(from, next);
+    if (moves.test(body)) return;
+    if (RECORD_ONLY.has(id)) return;
+    unaccounted.push(id);
+  });
+  assert.deepEqual(unaccounted, [], `these actions claim to change the patient but nothing in the branch reaches the engine, and they are not on the record-only list: ${unaccounted.join(', ')}`);
+});
