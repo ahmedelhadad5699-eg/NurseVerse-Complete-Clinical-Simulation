@@ -250,8 +250,14 @@ textarea, select {
    bottom 5.2rem, which put it straight through the handover text - an alert
    you cannot read the sentence under is worse than no alert. In flow it takes
    its own strip and pushes the content down instead of covering it. */
-#toast-host { display: grid; gap: 0.4rem; padding: 0.45rem 0.8rem; background: #0a1620; border-bottom: 1px solid var(--line); pointer-events: none; }
-#toast-host:empty { display: none; padding: 0; border: 0; }
+/* Two shapes, because the markup and this stylesheet are deployed separately:
+   a host that sits in the flow under the header (band, never covers a word) and
+   a host left at the end of the shell (the old floating card). The band applies
+   only when the host is not the last child, so whichever markup is live, the
+   toast is somewhere sensible and never silently off-screen. */
+#toast-host { position: fixed; left: 0.8rem; right: 0.8rem; bottom: 5.2rem; z-index: 70; display: grid; gap: 0.4rem; pointer-events: none; }
+#toast-host:not(:last-child) { position: static; padding: 0.45rem 0.8rem; background: #0a1620; border-bottom: 1px solid var(--line); }
+#toast-host:not(:last-child):empty { display: none; padding: 0; border: 0; }
 .toast { background: #10334a; border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; font-size: 0.85rem; box-shadow: 0 8px 20px rgba(0,0,0,0.35); transition: opacity 0.4s; }
 .toast-ok { border-color: var(--ok); }
 .toast-warn { border-color: var(--warn); }
