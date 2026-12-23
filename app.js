@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=78';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=78';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=78';
-import { examine, siteById } from './findings.js?v=78';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=78';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=78';
-import { evaluate } from './evaluate.js?v=78';
-import { ClinicalAudio } from './audio.js?v=78';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=78';
-import { PHOTOS } from './photos.js?v=78';
-import { loadRoom, isRoom } from './rooms.js?v=78';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=78';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=78';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=78';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=78';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=78';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=78';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=78';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=78';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=79';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=79';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=79';
+import { examine, siteById } from './findings.js?v=79';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=79';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=79';
+import { evaluate } from './evaluate.js?v=79';
+import { ClinicalAudio } from './audio.js?v=79';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=79';
+import { PHOTOS } from './photos.js?v=79';
+import { loadRoom, isRoom } from './rooms.js?v=79';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=79';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=79';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=79';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=79';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=79';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=79';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=79';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=79';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1482,7 +1482,11 @@ document.addEventListener('click', (ev) => {
       toast($('#toast-host'), 'No IV access. Site a cannula first.', 'bad');
       return;
     }
-    app.record.recordIntervention(p.t, `Hartmann's started at ${first8} mL for the first eight hours (Parkland: 4 mL x ${weight} kg x ${area} per cent, half in the first eight hours).`);
+    // The fluid has to reach the engine, not only the record: the first hour's
+    // share of the Parkland volume goes in now, and the pressure answers it.
+    const firstHour = Math.round(first8 / 8);
+    applyIntervention(app.engine, { type: 'fluid', ml: firstHour });
+    app.record.recordIntervention(p.t, `Hartmann's started at ${first8} mL for the first eight hours (Parkland: 4 mL x ${weight} kg x ${area} per cent, half in the first eight hours). The first hour's share, ${firstHour} mL, is running now.`);
     toast($('#toast-host'), `Parkland fluid running: ${first8} mL in eight hours`, 'ok');
     renderCarePane();
   } else if (act === 'ice-burn') {
@@ -1531,6 +1535,7 @@ document.addEventListener('click', (ev) => {
       return;
     }
     const ml = Math.round(20 * (app.scenario.patient.weightKg || 12));
+    applyIntervention(app.engine, { type: 'fluid', ml });
     app.record.recordIntervention(p.t, `Infused ${ml} mL of crystalloid (20 mL/kg) over fifteen minutes.`);
     toast($('#toast-host'), `${ml} mL bolus given`, 'ok');
     renderCarePane();
