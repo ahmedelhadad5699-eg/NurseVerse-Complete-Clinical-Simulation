@@ -1748,6 +1748,9 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // Measured with nothing done: 63/54 at a rate of 162 with the saturation at
     // 96 - newborn numbers, and the cold holds until he is warmed.
     'obgyn-newborn': { minSbp: 50, maxHr: 180, minSpo2: 92, minConsc: 0.9, why: 'a cold, hypoglycaemic newborn stays haemodynamically compensated in ten minutes: the danger is the temperature and the sugar, not the pressure' },
+    // Measured with nothing done: 95 systolic at 136 with the saturation at 96 -
+    // a compensated toddler who is still dry rather than a shocked one.
+    'peds-dehydration': { minSbp: 80, maxHr: 160, minSpo2: 92, minConsc: 0.85, why: 'a 5 per cent dehydrated toddler stays compensated for ten minutes: the danger is the ongoing loss and the urine he is not making' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2115,6 +2118,9 @@ const ACTION_BACKED = {
   'bp-held': 'deliberately doing nothing to the pressure',
   'bleed-volume': 'Look at the wound and measure the drain',
   feeding: 'Watch a feed and weigh him',
+  weight: 'Weigh him',
+  'fluid-weight': 'the 20 mL/kg bolus button',
+  'oral-rehydration': 'Give oral rehydration solution',
 };
 
 test('every criterion a case scores is something a student can do, not only write', () => {
