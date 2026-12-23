@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=68';
+import { defaultVent, ventDerived } from './vent.js?v=69';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -534,6 +534,16 @@ export function step(state, dt) {
     // drive returns.
     const highFlow = (p.fio2 ?? 0.21) >= 0.35;
     p.respDriveExtra = highFlow ? -11 : 0;
+  }
+
+  // ---- Postoperative bleeding: the drain keeps filling -----------------------
+  // A patient who is bleeding does not hold her pressure while the notes are
+  // written. The volume falls with the clock, keyed to this case's id, so the
+  // pressure follows the loss instead of the student being told about it. A
+  // fluid bolus raises the volume, and the bleeding takes it back down: the
+  // pulse stays fast until the surgeon stops the source, which is the teaching.
+  if (!p.warmup && state.scenarioId === 'surg-bleed') {
+    p.vol = clamp(p.vol - 0.00018 * dt, 0.45, 1.2);
   }
 
   // ---- Stroke: the brain that is being lost ---------------------------------
