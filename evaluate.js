@@ -22,7 +22,9 @@ export function evaluate({ scenario, state, record, procedures }) {
 
   const firstOxygen = record.firstTime('intervention', 'trainee', (e) => /oxygen|\bO2\b|\bO₂\b|Applied (nasal|simple|non-rebreather|Venturi)|\d+\s?L(\/min)?\b|litres|nasal (cannula|prongs)|face mask|non-rebreather|venturi/i.test(e.text));
   const firstAntibiotic = record.firstTime('medication', 'trainee', (e) => /antibiotic|antimicrobial|\babx\b|ceftriaxone|amoxicillin|co-amoxiclav|augmentin|piperacillin|tazocin|meropenem|gentamicin|vancomycin|flucloxacillin|benzylpenicillin|teicoplanin/i.test(e.text));
-  const firstAllergyCheck = record.entries.find((e) => /allerg/i.test(e.text) && e.kind !== 'medication');
+  // Only the trainee's own check counts. The case's briefing often says "safe
+  // for her allergy", and a narration line is not an allergy check.
+  const firstAllergyCheck = record.entries.find((e) => /allerg/i.test(e.text) && e.kind !== 'medication' && e.source === 'trainee');
   // Deliberate system read: the monitor writes the desaturation, and the rule is
   // about what the patient did, not what the student wrote. Anything else that
   // wants a system entry has to say so as plainly as this line does.
