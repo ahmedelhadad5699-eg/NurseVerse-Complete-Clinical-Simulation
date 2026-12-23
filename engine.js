@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=78';
+import { defaultVent, ventDerived } from './vent.js?v=79';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -127,6 +127,9 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     opioidDrive: profile.opioidDrive ?? 0,
     respDriveExtra: profile.respDriveExtra ?? 0,
     glucoseDrain: profile.glucoseDrain ?? 0,
+    // Plasma lost through a burn, as a fraction of circulating volume per second.
+    // Default 0, so only a case that declares a burn loses volume this way.
+    burnLoss: profile.burnLoss ?? 0,
     paco2: profile.paco2 ?? 40,
     pao2: profile.pao2 ?? 95,
     // Metabolic / infection
@@ -740,6 +743,16 @@ export function step(state, dt) {
     // A case can drain glucose (default 0): too much insulin and no food keeps
     // taking it down, which is why the reading is not a snapshot but a slope.
     p.glucose = clamp(p.glucose + (0.004 - (p.glucoseDrain ?? 0)) * dt, 1.2, 20);
+  }
+
+  // ---- Plasma leaking through a burn --------------------------------------
+  // A burn over a quarter of the body weeps plasma into the tissue at a rate the
+  // case sets (default 0, so no other patient loses volume this way). Without
+  // the Parkland fluid replacing it the pressure falls, which is the teaching.
+  // The warm-up is the model settling, not the burn weeping: he opens at the
+  // numbers his handover gives and starts losing from there.
+  if ((p.burnLoss ?? 0) > 0 && !p.warmup) {
+    p.vol = clamp(p.vol - p.burnLoss * dt, 0.3, 1.45);
   }
 
   recompute(state);
