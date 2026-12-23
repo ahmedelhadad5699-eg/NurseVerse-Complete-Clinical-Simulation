@@ -2339,3 +2339,13 @@ test('every action that claims to change the patient moves the engine', () => {
   });
   assert.deepEqual(unaccounted, [], `these actions claim to change the patient but nothing in the branch reaches the engine, and they are not on the record-only list: ${unaccounted.join(', ')}`);
 });
+
+test('the burn opens breathing fast, which the CO2 loop alone would not do', () => {
+  const sc = scenarioById('er-burns');
+  const s = createState({ ...sc.patient.profile }, 83, sc.id);
+  assert.ok(s.v.rr >= 20 && s.v.rr <= 25, `he opens at ${Math.round(s.v.rr)} breaths, the handover says 22`);
+  assert.ok(s.v.spo2 >= 95 && s.v.spo2 <= 97, `he opens at ${Math.round(s.v.spo2)} per cent, the handover says 96`);
+  // The extra drive is the case's, not the hospital's: no other patient gets it.
+  const other = SCENARIOS.filter((x) => x.id !== 'er-burns');
+  assert.ok(other.every((x) => !(x.patient.profile && x.patient.profile.rrDrive)), 'only the burn carries an rrDrive');
+});
