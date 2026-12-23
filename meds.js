@@ -240,6 +240,31 @@ export const FORMULARY = [
     },
   },
   {
+    id: 'nitrate',
+    name: 'Glyceryl trinitrate',
+    strength: '0.4 mg sublingual',
+    unit: 'mg',
+    minDose: 0.3,
+    maxDose: 0.8,
+    route: 'SL',
+    routes: ['SL', 'IV'],
+    needsIv: false,
+    indications: ['ischaemic-chest-pain', 'myocardial-infarction', 'pulmonary-oedema'],
+    timing: 'Repeat every five minutes while the pain persists, with the pressure checked before each dose',
+    note: 'Opens the veins and takes the work off the heart, which is why it relieves ischaemic pain. It also lowers the pressure, so a patient who is already hypotensive must not be given it.',
+    apply(state, dose) {
+      const p = state.p;
+      const f = clamp(dose / 0.4, 0.5, 2);
+      p.nitrateEffect = clamp((p.nitrateEffect ?? 0) + 0.09 * f, 0, 0.32);
+      p.svr = clamp(p.svr - 0.06 * f, 0.5, 1.6);
+      p.vol = clamp(p.vol - 0.01 * f, 0.4, 1.3);
+      return {
+        message: `GTN ${dose} mg sublingual. The veins open, the work of the heart falls and the pain should ease within a few minutes. Check the pressure before the next dose.`,
+        record: `Glyceryl trinitrate ${dose} mg sublingual for ischaemic chest pain.`,
+      };
+    },
+  },
+  {
     id: 'furosemide',
     name: 'Furosemide',
     strength: '40 mg in 4 mL',
