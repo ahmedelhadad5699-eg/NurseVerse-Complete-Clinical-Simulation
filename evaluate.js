@@ -342,7 +342,9 @@ export function evaluate({ scenario, state, record, procedures }) {
       return { status: 'met', explanation: 'The blood glucose was checked and recorded, which is the reversible cause to look for first.' };
     },
     warmth: () => {
-      const entry = record.entries.find((x) => /warm|temperature|\bhat\b|incubator|radiant warmer|blanket|skin[- ]to[- ]skin|kangaroo/i.test(x.text) && x.kind !== 'vitals');
+      // The trainee's own act only: a case's briefing says "warm him", and a
+      // narration line is not a blanket.
+      const entry = record.entries.find((x) => x.source === 'trainee' && /warm|temperature|\bhat\b|incubator|radiant warmer|blanket|skin[- ]to[- ]skin|kangaroo/i.test(x.text) && x.kind !== 'vitals');
       return entry
         ? { status: 'met', explanation: 'She was kept warm, which is the other reversible trigger for apnoea in a preterm baby.' }
         : { status: 'missed', explanation: 'Nothing was done about her temperature. A cold baby stops breathing more, and she was cool to touch.' };
@@ -556,6 +558,15 @@ export function evaluate({ scenario, state, record, procedures }) {
       return hit
         ? { status: 'met', explanation: 'The blood loss was measured and written down, which is what makes the next decision a number rather than an impression.' }
         : { status: 'missed', explanation: 'The loss was never measured. A drain that is filling and a soaked dressing are the finding, and the volume is what tells the team whether she needs blood or theatre.' };
+    },
+    feeding: () => {
+      // In a newborn the feed is the observation: how long he sucks, whether he
+      // stays awake for it, and what he weighs against his birth weight. "Not
+      // feeding well" is the finding; the weight and the feed are the evidence.
+      const hit = record.entries.find((x) => x.source === 'trainee' && /weigh|birth weight|kg/i.test(x.text) && /feed|suck|breast|bottle/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The feed was watched and the weight was put against the birth weight, which is how a newborn who is not feeding is measured rather than described.' }
+        : { status: 'missed', explanation: 'The feeding was never assessed and the weight was never compared with the birth weight. In a newborn that is the observation that decides how unwell he is.' };
     },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
