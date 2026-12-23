@@ -2164,3 +2164,28 @@ test('the newborn case uses newborn numbers, not adult ones', () => {
   assert.ok(v.rr >= 25 && v.rr <= 60, `and he breathes 25 to 60 times a minute: ${Math.round(v.rr)}`);
   assert.equal(s.p.adultNeuro, false, 'the adult conscious-level scale must not be applied to him');
 });
+
+test('an adult fluid bolus in a child is a patient safety finding', () => {
+  const sc = scenarioById('peds-dehydration');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const rec = new ClinicalRecord(sc);
+  rec.recordIntervention(60, 'Infused 500 mL crystalloid over fifteen minutes.');
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const row = r.safety.find((x) => x.id === 'adult-bolus-in-child');
+  assert.ok(row, 'a 500 mL bolus in a 12 kg child must be a safety finding');
+  assert.ok(/20 mL\/kg/.test(row.explanation), row.explanation);
+});
+
+test('the right weight-based bolus is met and the wrong one is not', () => {
+  const sc = scenarioById('peds-dehydration');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const right = new ClinicalRecord(sc);
+  right.recordIntervention(60, 'Infused 240 mL of crystalloid (20 mL/kg) over fifteen minutes.');
+  const rRight = evaluate({ scenario: sc, state: s, record: right, procedures: [] });
+  assert.equal(rRight.items.find((i) => i.id === 'fluid-weight').status, 'met');
+
+  const wrong = new ClinicalRecord(sc);
+  wrong.recordIntervention(60, 'Infused 100 mL of crystalloid.');
+  const rWrong = evaluate({ scenario: sc, state: s, record: wrong, procedures: [] });
+  assert.equal(rWrong.items.find((i) => i.id === 'fluid-weight').status, 'partial');
+});
