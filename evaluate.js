@@ -650,6 +650,31 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'She was moved somewhere quiet with the handling kept to a minimum, which lowers the chance of a seizure.' }
         : { status: 'missed', explanation: 'Nothing was done about the environment. In severe pre-eclampsia a bright, busy, noisy bay with repeated handling is exactly the setting a seizure happens in.' };
     },
+    'burn-area': () => {
+      // The area is the dose. "A large burn" cannot be used to calculate
+      // anything, and the fluid is calculated from the area and the weight.
+      const hit = record.entries.find((x) => x.source === 'trainee' && /(\d{1,2})\s?(%|per cent)/i.test(x.text) && /burn|TBSA|area/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The burn area is estimated and written down, which is what the fluid is calculated from.' }
+        : { status: 'missed', explanation: 'The burn area was never estimated. Without a percentage there is no fluid calculation, and the resuscitation becomes a guess.' };
+    },
+    'fluid-burn': () => {
+      const weight = (scenario.patient && scenario.patient.weightKg) || 80;
+      const area = scenario.burnArea || 27;
+      const first8h = Math.round(2 * weight * area); // Parkland: 4 mL x kg x % over 24 h, half in the first 8
+      const fluids = record.entries.filter((x) => x.source === 'trainee' && /infus|bolus|crystalloid|hartmann|saline/i.test(x.text) && /(\d{3,5})\s?mL/i.test(x.text));
+      if (!fluids.length) return { status: 'missed', explanation: `No fluid was started. Parkland for ${weight} kg and ${area} per cent is ${first8h} mL in the first eight hours, and a burn this size needs it.` };
+      const given = Math.max(...fluids.map((e) => Number((e.text.match(/(\d{3,5})\s?mL/i) || [0, 0])[1])));
+      return given >= first8h * 0.6
+        ? { status: 'met', explanation: `The fluid is running at ${given} mL, against a Parkland first-eight-hour figure of ${first8h} mL for ${weight} kg and ${area} per cent.` }
+        : { status: 'partial', explanation: `${given} mL is well under the ${first8h} mL Parkland figure for this burn. Under-resuscitating a burn is how the kidneys fail on day three.` };
+    },
+    'cool-burn': () => {
+      const cooled = record.entries.find((x) => x.source === 'trainee' && /cool(ed|ing)?|running water|tap water|water for (ten|twenty|10|20)/i.test(x.text));
+      return cooled
+        ? { status: 'met', explanation: 'The burn was cooled with running water, which stops the burning going deeper.' }
+        : { status: 'missed', explanation: 'The burn was never cooled. Twenty minutes of cool running water in the first three hours limits the depth, and it costs nothing.' };
+    },
     escalation: () => {
       // The trainee's own act only. The case's briefing says "call the obstetric
       // team" - a case that pays itself for the escalation teaches nothing.
@@ -707,6 +732,17 @@ export function evaluate({ scenario, state, record, procedures }) {
       label: 'Hypoxaemia left untreated',
       explanation: firstOxygen === null ? 'The saturation fell below 92% and no oxygen was ever applied.' : `The saturation fell below 92% and oxygen was started ${Math.round(firstOxygen - hypoxiaEntry.simTime)} s later.`,
       reference: 'BTS guideline for oxygen use in adults in healthcare settings (2017).',
+    });
+  }
+  // Ice on a burn is the classic harmful first aid: it deepens the injury and it
+  // makes a big burn cold.
+  const iceOnBurn = record.entries.find((x) => x.source === 'trainee' && /ice|iced|frozen/i.test(x.text) && /burn/i.test(x.text));
+  if (iceOnBurn && scenario.problem === 'burns') {
+    safety.push({
+      id: 'ice-on-burn',
+      label: 'Ice applied to a burn',
+      explanation: 'Ice and iced water cause vasoconstriction and deepen the burn, and on a large burn they drop the body temperature. Cool running water for twenty minutes is the first aid; ice is harm.',
+      reference: 'British Burn Association first aid guidance - cool with running water, never ice.',
     });
   }
   // An adult fluid bolus in a small child is the same mistake as an adult dose
