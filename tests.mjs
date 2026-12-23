@@ -1739,6 +1739,12 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // the conscious level falls with the clock - that fall is the case, asserted
     // by its own test below.
     'ward-stroke': { minSbp: 105, maxHr: 130, minSpo2: 90, minConsc: 0.5, why: 'an untreated stroke stays haemodynamically stable for ten minutes: what is lost is brain, not blood pressure' },
+    // Measured with nothing done: 93 systolic, rate 151, saturation 94, conscious
+    // level 0.81 - the wound infection takes her towards shock but not past it.
+    'surg-wound': { minSbp: 85, maxHr: 165, minSpo2: 90, minConsc: 0.7, why: 'an untreated surgical site infection worsens over ten minutes without collapsing: the wound is the source and the sepsis is what moves' },
+    // Measured with nothing done: 79/61 with the rate at 143 and the volume down
+    // to 0.49 - she keeps bleeding while the notes are written.
+    'surg-bleed': { minSbp: 70, maxHr: 160, minSpo2: 92, minConsc: 0.7, why: 'an untreated postoperative bleed loses volume and pressure over ten minutes, but stays inside a survivable teaching range' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2104,6 +2110,7 @@ const ACTION_BACKED = {
   'neuro-obs': 'Record the GCS and pupils',
   'last-well': 'Establish when he was last known well',
   'bp-held': 'deliberately doing nothing to the pressure',
+  'bleed-volume': 'Look at the wound and measure the drain',
 };
 
 test('every criterion a case scores is something a student can do, not only write', () => {
