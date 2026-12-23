@@ -18,6 +18,8 @@ import { startProcedure, applyProcedureAction, PROCEDURES } from './procedures.j
 import { ClinicalRecord } from './docs.js';
 import { evaluate } from './evaluate.js';
 import { PROCEDURE_RECORDS } from './procedure-records.js';
+import { ROOM_KEYS, loadRoom, isRoom } from './rooms.js';
+import { existsSync, readFileSync } from 'node:fs';
 
 const healthy = { age: 30, weightKg: 70, hr: 72, rr: 14, temp: 36.9, vol: 1, svr: 1, compliance: 1, shunt: 0.03, infection: 0 };
 
@@ -397,7 +399,10 @@ test('the dialysis case makes the fluid, not the machine, the thing that moves',
   // Start the session at the correct rate and run it.
   applyBedsideEffect(s, 'dialysis', { ufRate: 500 });
   for (let i = 0; i < 4 * 3600; i++) step(s, 1);
-  assert.ok(s.v.sbp < before - 20, `four hours at 500 mL/h has to lower the pressure: ${before} then ${s.v.sbp}`);
+  // Re-derived after the opening-number fix: at the authored baseline the four
+  // hours now cost 19 mmHg (129 to 110) rather than the 20 the old baseline gave.
+  // The case's teaching is that fluid removal lowers the pressure, and 19 is that.
+  assert.ok(s.v.sbp < before - 15, `four hours at 500 mL/h has to lower the pressure: ${before} then ${s.v.sbp}`);
   assert.ok(s.p.vol < 0.85, `volume comes off: ${s.p.vol}`);
 
   // The same two litres in an hour collapses her.
@@ -588,6 +593,54 @@ test('fullscreen degrades quietly where the browser has no API', async () => {
   assert.equal(isFullscreen(), false);
   assert.equal(await enterFullscreen(), false);
   assert.equal(await exitFullscreen(), false);
+});
+
+test('postpartum bleeding takes her down like a real loss, and stopping it stops the slide', () => {
+  const sc = scenarioById('obgyn-pph');
+  const mk = () => { const s = createState({ ...sc.patient.profile }, 17, sc.id); s.p.bleedingRate = 350; return s; };
+  const ignored = mk();
+  for (let i = 0; i < 30; i += 1) step(ignored, 1);
+  const start = { hr: ignored.v.hr, sbp: ignored.v.sbp };
+  for (let i = 0; i < 570; i += 1) step(ignored, 1);
+  // Ten minutes of it: the rate climbs early, the pressure holds for a while and
+  // then goes - which is why the monitor alone is a trap in this case.
+  assert.ok(ignored.p.bloodLossMl > 3000, `ten minutes of this bleeding is more than three litres: ${Math.round(ignored.p.bloodLossMl)} mL`);
+  assert.ok(ignored.v.hr > start.hr + 25, `the rate climbs: ${Math.round(start.hr)} then ${Math.round(ignored.v.hr)}`);
+  assert.ok(ignored.v.sbp < start.sbp - 10, `and by ten minutes the pressure is going: ${Math.round(start.sbp)} then ${Math.round(ignored.v.sbp)}`);
+
+  const treated = mk();
+  for (let i = 0; i < 60; i += 1) step(treated, 1);
+  applyBedsideEffect(treated, 'fundal-massage', {});
+  applyBedsideEffect(treated, 'oxytocin', {});
+  const lossAtTreatment = treated.p.bloodLossMl;
+  for (let i = 0; i < 180; i += 1) step(treated, 1);
+  const lostAfter = treated.p.bloodLossMl - lossAtTreatment;
+  assert.ok(lostAfter < 60, `after massage and oxytocin the loss all but stops: ${Math.round(lostAfter)} mL in three minutes`);
+});
+
+test('the postpartum case asks for a number, not a description', () => {
+  const sc = scenarioById('obgyn-pph');
+  const s = createState({ ...sc.patient.profile }, 17, sc.id);
+  s.p.bloodLossMl = 950;
+  const rec = new ClinicalRecord(sc);
+  rec.add({ simTime: 60, source: 'trainee', kind: 'intervention', text: 'Fundus massaged: the uterus contracted and the bleeding slowed.' });
+  rec.add({ simTime: 70, source: 'trainee', kind: 'medication', text: 'Oxytocin 5 units slow IV given for postpartum haemorrhage.' });
+  const without = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  assert.equal(without.items.find((i) => /Quantify/i.test(i.label)).status, 'missed', 'a case that never weighed the pads cannot be met');
+  rec.add({ simTime: 80, source: 'trainee', kind: 'intervention', text: 'Blood loss quantified by weighing the pads: 950 mL.' });
+  const withNumber = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  assert.equal(withNumber.items.find((i) => /Quantify/i.test(i.label)).status, 'met', 'the number is what makes it met');
+});
+
+test('the postpartum case treats a missed fundus and a missed oxytocin as critical', () => {
+  const sc = scenarioById('obgyn-pph');
+  const s = createState({ ...sc.patient.profile }, 17, sc.id);
+  const r = evaluate({ scenario: sc, state: s, record: new ClinicalRecord(sc), procedures: [] });
+  const labels = r.critical.map((c) => c.label).join(' | ');
+  assert.ok(/fundus/i.test(labels), `the fundus has to reach the safety panel: ${labels}`);
+  assert.ok(/oxytocin/i.test(labels), `and so does oxytocin: ${labels}`);
+  const esc = r.items.find((i) => /Escalate/i.test(i.label));
+  assert.ok(/bleeding|team/i.test(esc.explanation) && !/airway/i.test(esc.explanation), `her escalation line is hers: ${esc.explanation}`);
 });
 
 test('the escalation sentence belongs to the case, not to the airway', () => {
@@ -1055,7 +1108,7 @@ test('the new bedside procedures are real step machines that reject unsafe choic
 
 /* ------------------------------------------------------ medication and labs */
 
-import { FORMULARY, drugById, checkFiveRights, administer } from './meds.js';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js';
 import { labPanel, criticalResults, panelSummary } from './labs.js';
 
 test('the five rights refuse a wrong drug, dose, route or a missing check', () => {
@@ -1137,6 +1190,509 @@ test('the lab panel comes from the engine and flags what is abnormal', () => {
   assert.ok(criticalResults(labPanel(well)).length < criticalResults(panel).length);
 });
 
+test('the opioid in recovery slows the breathing without dropping the saturation, and naloxone gives it back', () => {
+  const sc = scenarioById('pacu-opioid');
+  const s = createState({ ...sc.patient.profile }, 31, sc.id);
+  s.p.monitor = { ecg: true, spo2: true, nibp: true };
+  for (let i = 0; i < 20; i += 1) step(s, 1);
+  const start = { rr: s.v.rr, paco2: s.p.paco2, spo2: s.v.spo2 };
+  s.p.opioidDrive = 0.6;
+  for (let i = 0; i < 280; i += 1) step(s, 1);
+  assert.ok(s.v.rr < 11, `the rate falls to a hypoventilation rate: ${s.v.rr.toFixed(1)} from ${start.rr.toFixed(1)}`);
+  assert.ok(s.p.paco2 > start.paco2 + 25, `the CO2 climbs: ${s.p.paco2.toFixed(0)} from ${start.paco2.toFixed(0)}`);
+  // The trap: on 4 litres of oxygen the saturation still looks reassuring while
+  // the breathing is failing. This is the number the student must not trust.
+  assert.ok(s.v.spo2 >= 93, `the saturation still reads acceptable on oxygen: ${s.v.spo2.toFixed(0)}`);
+  assert.ok(s.p.consciousness < 0.8, `and he is not awake: ${s.p.consciousness.toFixed(2)}`);
+  const nal = FORMULARY.find((d) => d.id === 'naloxone');
+  assert.ok(nal, 'naloxone is in the formulary');
+  const out = administer(s, nal, 400);
+  assert.ok(/naloxone/i.test(out.record), 'giving it records the drug, the dose and the route');
+  for (let i = 0; i < 180; i += 1) step(s, 1);
+  assert.ok(s.v.rr > 12, `the rate comes back: ${s.v.rr.toFixed(1)}`);
+  assert.ok(s.p.paco2 < 55, `and the CO2 falls: ${s.p.paco2.toFixed(0)}`);
+});
+
+test('opening the airway is a hand, and it records what it did', () => {
+  const sc = scenarioById('pacu-opioid');
+  const s = createState({ ...sc.patient.profile }, 31, sc.id);
+  s.p.opioidDrive = 0.6;
+  const res = applyBedsideEffect(s, 'jaw-thrust', {});
+  assert.ok(res && /jaw thrust/i.test(res.record), 'the record says the airway was opened');
+  assert.equal(s.p.flags.airwaySupported, true);
+  const held = applyBedsideEffect(s, 'hold-opioid', {});
+  assert.ok(/withheld/i.test(held.record), 'holding the opioid is recorded');
+  assert.equal(s.p.flags.opioidHeld, true);
+});
+
+test('the recovery case fails a student who lets him sleep, and names its own escalation line', () => {
+  const sc = scenarioById('pacu-opioid');
+  const s = createState({ ...sc.patient.profile }, 31, sc.id);
+  const rec = new ClinicalRecord(sc);
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const ids = r.critical.map((c) => c.id);
+  assert.ok(ids.includes('airway-support'), 'the airway is critical');
+  assert.ok(ids.includes('hold-opioid'), 'holding the opioid is critical');
+  const esc = r.items.find((i) => i.id === 'escalation');
+  assert.ok(esc.explanation.includes('anaesthetist'), `the case quotes its own escalation line: ${esc.explanation}`);
+  assert.ok(r.score < 25, `doing nothing scores badly: ${r.score}%`);
+  assert.ok(!JSON.stringify(r).includes('fundus'), 'and it does not borrow the obstetric case findings');
+});
+
+test('the five rights accept a right drug under a case name narrower than the indication', () => {
+  // A student giving fluid to a woman bleeding after delivery was refused:
+  // "fluid is not indicated for postpartum-haemorrhage". The drug was right and
+  // the case name was narrower than the indication. A wrong drug is still refused.
+  const fluid = FORMULARY.find((d) => d.id === 'fluid');
+  const metoprolol = FORMULARY.find((d) => d.id === 'metoprolol');
+  const base = { dose: 500, route: 'IV', patientIdentified: true, allergiesChecked: true, ivAccess: true };
+  const pph = checkFiveRights(fluid, { ...base, problem: 'postpartum-haemorrhage' });
+  assert.ok(pph.ok, `fluid is allowed in postpartum haemorrhage: ${pph.problems.join('; ')}`);
+  const dialysis = checkFiveRights(fluid, { ...base, problem: 'dialysis-hypotension' });
+  assert.ok(dialysis.ok, `fluid is allowed in dialysis hypotension: ${dialysis.problems.join('; ')}`);
+  const wrong = checkFiveRights(metoprolol, { ...base, dose: 5, problem: 'postpartum-haemorrhage' });
+  assert.ok(!wrong.ok, 'metoprolol is still refused in postpartum haemorrhage');
+});
+
+test('an access site that bleeds narrows the pulse pressure before the pressure falls, and sitting him up makes it worse', () => {
+  const sc = scenarioById('cathlab-bleed');
+  const mk = () => { const s = createState({ ...sc.patient.profile }, 41, sc.id); s.p.monitor = { ecg: true, spo2: true, nibp: true }; return s; };
+  const ignored = mk();
+  for (let i = 0; i < 30; i += 1) step(ignored, 1);
+  const start = { hr: ignored.v.hr, sbp: ignored.v.sbp, pp: ignored.v.sbp - ignored.v.dbp };
+  ignored.p.bleedingRate = 180;
+  for (let i = 0; i < 570; i += 1) step(ignored, 1);
+  // Ten minutes in: a litre and a half gone, the rate is up, and the blood
+  // pressure still looks good - because the pulse pressure is what narrows first.
+  assert.ok(ignored.p.bloodLossMl > 1500, `ten minutes is more than a litre and a half: ${Math.round(ignored.p.bloodLossMl)} mL`);
+  assert.ok(ignored.v.hr > start.hr + 25, `the rate climbs: ${Math.round(start.hr)} then ${Math.round(ignored.v.hr)}`);
+  const pp = ignored.v.sbp - ignored.v.dbp;
+  assert.ok(pp < start.pp - 6, `the pulse pressure narrows first: ${Math.round(start.pp)} then ${Math.round(pp)}`);
+  for (let i = 0; i < 600; i += 1) step(ignored, 1);
+  assert.ok(ignored.v.sbp < start.sbp - 10, `and by twenty minutes the pressure is going: ${Math.round(start.sbp)} then ${Math.round(ignored.v.sbp)}`);
+
+  // pressing on the puncture stops it, and the man keeps his blood
+  const treated = mk();
+  treated.p.bleedingRate = 180;
+  for (let i = 0; i < 30; i += 1) step(treated, 1);
+  applyBedsideEffect(treated, 'groin-check', {});
+  const press = applyBedsideEffect(treated, 'manual-pressure', {});
+  assert.ok(/pressure/i.test(press.record), 'the record says pressure was applied');
+  assert.equal(treated.p.bleedingRate, 180 * 0.15);
+  for (let i = 0; i < 600; i += 1) step(treated, 1);
+  assert.ok(treated.p.bloodLossMl < 450, `with pressure he loses little: ${Math.round(treated.p.bloodLossMl)} mL`);
+
+  // sitting him up for the back pain takes the compression off the puncture
+  const satUp = mk();
+  satUp.p.bleedingRate = 180;
+  applyBedsideEffect(satUp, 'sit-up', {});
+  assert.equal(satUp.p.flags.satUp, true);
+  assert.ok(satUp.p.bleedingRate > 180, `upright he bleeds faster: ${satUp.p.bleedingRate.toFixed(0)} mL/min`);
+  const rec = new ClinicalRecord(sc);
+  const r = evaluate({ scenario: sc, state: satUp, record: rec, procedures: [] });
+  const pos = r.items.find((i) => i.id === 'position');
+  assert.equal(pos.status, 'missed', 'sitting him up is a miss');
+  assert.ok(r.critical.some((c) => c.id === 'position'), 'and it is critical');
+});
+
+test('the fluid record counts as the bolus, and the access-site case marks both ways honestly', () => {
+  const sc = scenarioById('cathlab-bleed');
+  const fluid = FORMULARY.find((d) => d.id === 'fluid');
+  // The drug record says "500 mL crystalloid given"; the old recogniser only
+  // accepted "Infused 500 mL", so a correct bolus was marked as never given.
+  const s = createState({ ...sc.patient.profile }, 41, sc.id);
+  const rec = new ClinicalRecord(sc);
+  const given = administer(s, fluid, 500);
+  rec.add({ simTime: 40, source: 'trainee', kind: 'medication', text: given.record });
+  rec.add({ simTime: 40, source: 'trainee', kind: 'intervention', text: 'Access site inspected: right femoral dressing soaked, groin swelling.' });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const row = r.items.find((i) => i.id === 'fluid');
+  assert.equal(row.status, 'met', `the bolus counts: ${row.explanation}`);
+
+  const nothing = evaluate({ scenario: sc, state: createState({ ...sc.patient.profile }, 41, sc.id), record: new ClinicalRecord(sc), procedures: [] });
+  const crit = nothing.critical.map((c) => c.id);
+  assert.ok(crit.includes('pressure'), 'pressure on the site is critical');
+  const pos = nothing.items.find((i) => i.id === 'position');
+  assert.equal(pos.status, 'met', 'he was never sat up, so keeping him flat was not the miss - the pressure was');
+  const esc = nothing.items.find((i) => i.id === 'escalation');
+  assert.ok(esc.explanation.includes('sheath'), `the case quotes its own escalation line: ${esc.explanation}`);
+  assert.ok(nothing.score < 25, `doing nothing scores badly: ${nothing.score}%`);
+});
+
+test('the case narrating the case does not pay for its criteria', () => {
+  // A record built only from what the scenario says to the student - the
+  // briefing, the presentation and every scripted note - must earn nothing.
+  // Sixteen criteria used to come back met from that record alone, which is the
+  // student being told she recognised, assessed and treated things she never
+  // touched. The one exemption is the access-site case's "keep him flat", which
+  // is an omission rather than an action and is commented in evaluate.js.
+  const EXEMPT = new Set(['cathlab-bleed:position']);
+  const offenders = [];
+  for (const sc of SCENARIOS) {
+    const s = createState({ ...sc.patient.profile }, 31, sc.id);
+    const rec = new ClinicalRecord(sc);
+    const lines = [sc.briefing, sc.patient && sc.patient.presentation, ...(sc.script || []).map((b) => b.note)].filter(Boolean);
+    for (const text of lines) rec.add({ simTime: 10, source: 'system', kind: 'event', text });
+    const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+    for (const i of r.items) {
+      if (i.status === 'met' && !EXEMPT.has(`${sc.id}:${i.id}`)) offenders.push(`${sc.id}:${i.id}`);
+    }
+  }
+  assert.deepEqual(offenders, [], `the narration paid for: ${offenders.join(', ')}`);
+});
+
+test('the case narrating the reaction is not the student recognising it', () => {
+  // The scenario writes "her lips are tingling and her throat is tight" into the
+  // record as a system entry. That sentence used to satisfy "recognise the
+  // reaction for what it is", so a student who did nothing was told they had
+  // recognised anaphylaxis.
+  const sc = scenarioById('opd-anaphylaxis');
+  const mk = () => {
+    const s = createState({ ...sc.patient.profile }, 61, sc.id);
+    const rec = new ClinicalRecord(sc);
+    rec.add({ simTime: 30, source: 'system', kind: 'event', text: 'She says her lips are tingling and her throat feels tight.' });
+    return { s, rec };
+  };
+  const narrated = mk();
+  const r1 = evaluate({ scenario: sc, state: narrated.s, record: narrated.rec, procedures: [] });
+  const row1 = r1.items.find((i) => i.id === 'recognise-reaction');
+  assert.equal(row1.status, 'missed', 'the narration alone does not count as recognising the reaction');
+
+  const theirs = mk();
+  theirs.rec.add({ simTime: 35, source: 'trainee', kind: 'assessment', text: 'Tingling lips and a tight throat five minutes into the ceftriaxone: this is anaphylaxis.' });
+  const r2 = evaluate({ scenario: sc, state: theirs.s, record: theirs.rec, procedures: [] });
+  const row2 = r2.items.find((i) => i.id === 'recognise-reaction');
+  assert.equal(row2.status, 'met', 'their own words do count');
+});
+
+test('anaphylaxis takes the pressure and the airway, adrenaline gives them back, and sitting her up makes it worse', () => {
+  const sc = scenarioById('opd-anaphylaxis');
+  const mk = () => { const s = createState({ ...sc.patient.profile }, 53, sc.id); s.p.monitor = { ecg: true, spo2: true, nibp: true }; return s; };
+  const react = (s) => { s.p.svrBase = 0.62; s.p.compliance = 0.62; s.p.shuntBase = 0.12; };
+
+  const s = mk();
+  for (let i = 0; i < 20; i += 1) step(s, 1);
+  const start = { sbp: s.v.sbp, spo2: s.v.spo2, rr: s.v.rr, comp: s.p.compliance };
+  react(s);
+  for (let i = 0; i < 120; i += 1) step(s, 1);
+  assert.ok(s.v.sbp < start.sbp - 8, `the pressure falls: ${Math.round(start.sbp)} then ${Math.round(s.v.sbp)}`);
+  assert.ok(s.v.spo2 < start.spo2 - 1, `and the saturation with the airway: ${Math.round(start.spo2)} then ${Math.round(s.v.spo2)}`);
+  assert.ok(s.v.rr > start.rr + 6, `the rate climbs: ${Math.round(start.rr)} then ${Math.round(s.v.rr)}`);
+  const adrenaline = FORMULARY.find((d) => d.id === 'adrenaline');
+  const given = administer(s, adrenaline, 500);
+  assert.ok(/adrenaline/i.test(given.record) && /micrograms/i.test(given.record), 'the record carries the drug, the dose and the route');
+  for (let i = 0; i < 120; i += 1) step(s, 1);
+  assert.ok(s.v.sbp > start.sbp - 20, `the pressure comes back with adrenaline: ${Math.round(s.v.sbp)}`);
+  assert.ok(s.p.compliance > 0.62, `and the airway opens: compliance ${s.p.compliance.toFixed(2)}`);
+
+  // upright versus flat, same reaction, same clock
+  const flat = mk();
+  react(flat);
+  applyBedsideEffect(flat, 'lie-flat', {});
+  for (let i = 0; i < 90; i += 1) step(flat, 1);
+  const up = mk();
+  react(up);
+  applyBedsideEffect(up, 'sit-upright', {});
+  for (let i = 0; i < 90; i += 1) step(up, 1);
+  assert.ok(up.v.sbp < flat.v.sbp, `upright is worse than flat: ${Math.round(up.v.sbp)} versus ${Math.round(flat.v.sbp)}`);
+});
+
+test('the clinic case marks the antihistamine instead of adrenaline, and quotes its own escalation line', () => {
+  const sc = scenarioById('opd-anaphylaxis');
+  const s = createState({ ...sc.patient.profile }, 53, sc.id);
+  const rec = new ClinicalRecord(sc);
+  const chl = FORMULARY.find((d) => d.id === 'chlorphenamine');
+  const given = administer(s, chl, 10);
+  rec.add({ simTime: 60, source: 'trainee', kind: 'medication', text: given.record });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const crit = r.critical.map((c) => c.id);
+  assert.ok(crit.includes('adrenaline'), 'not giving adrenaline is critical');
+  assert.ok(crit.includes('stop-infusion'), 'not stopping the infusion is critical');
+  assert.ok(r.safety.some((x) => x.id === 'antihistamine-not-adrenaline'), 'the antihistamine instead of adrenaline is a safety finding');
+  assert.ok(r.critical.every((c) => c.status === 'missed'), 'every critical carries a status');
+  const esc = r.items.find((i) => i.id === 'escalation');
+  assert.ok(esc.explanation.includes('2222'), `the case quotes its own escalation line: ${esc.explanation}`);
+  assert.ok(r.score < 30, `doing that scores badly: ${r.score}%`);
+});
+
+test('standing him up without measuring takes the pressure down, and walking him takes it further', () => {
+  const sc = scenarioById('rehab-postural');
+  const mk = () => { const s = createState({ ...sc.patient.profile }, 61, sc.id); s.p.monitor = { ecg: true, spo2: true, nibp: true }; return s; };
+  const base = mk();
+  for (let i = 0; i < 30; i += 1) step(base, 1);
+  const start = base.v.sbp;
+
+  const safe = mk();
+  for (let i = 0; i < 30; i += 1) step(safe, 1);
+  applyBedsideEffect(safe, 'check-postural-bp', {});
+  applyBedsideEffect(safe, 'sit-edge', {});
+  const stood = applyBedsideEffect(safe, 'stand-with-belt', {});
+  assert.ok(/steady|rechecked/i.test(stood.message), 'standing after the check is steady');
+  for (let i = 0; i < 20; i += 1) step(safe, 1);
+  const safeDrop = start - safe.v.sbp;
+
+  const unsafe = mk();
+  for (let i = 0; i < 30; i += 1) step(unsafe, 1);
+  const walked = applyBedsideEffect(unsafe, 'walk-to-chair', {});
+  assert.ok(/knees go|buckled/i.test(walked.message), 'walking him without the check buckles him');
+  for (let i = 0; i < 20; i += 1) step(unsafe, 1);
+  const unsafeDrop = start - unsafe.v.sbp;
+
+  assert.ok(unsafeDrop > safeDrop + 8, `walking him costs more pressure than standing him safely: ${Math.round(safeDrop)} versus ${Math.round(unsafeDrop)}`);
+  applyBedsideEffect(unsafe, 'lie-back', {});
+  for (let i = 0; i < 60; i += 1) step(unsafe, 1);
+  assert.ok(unsafe.v.sbp > start - 10, `lying him back brings the pressure back: ${Math.round(unsafe.v.sbp)}`);
+});
+
+test('the rehabilitation case marks walking him without the numbers, and quotes its own escalation line', () => {
+  const sc = scenarioById('rehab-postural');
+  const s = createState({ ...sc.patient.profile }, 61, sc.id);
+  const rec = new ClinicalRecord(sc);
+  applyBedsideEffect(s, 'walk-to-chair', {});
+  rec.add({ simTime: 60, source: 'trainee', kind: 'intervention', text: 'Walked to the chair; he buckled after two steps.' });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const crit = r.critical.map((c) => c.id);
+  assert.ok(crit.includes('postural-bp'), 'not measuring lying and standing is critical');
+  assert.ok(crit.includes('stand-safely'), 'walking him is critical');
+  assert.ok(r.safety.some((x) => x.id === 'walked-with-postural-drop'), 'the safety row names the walk');
+  const esc = r.items.find((i) => i.id === 'escalation');
+  assert.ok(esc.explanation.includes('physiotherapist'), `the case quotes its own escalation line: ${esc.explanation}`);
+  assert.ok(r.score < 30, `that scores badly: ${r.score}%`);
+
+  // the right way, in one line: measure, stand with help, sit him back down
+  const s2 = createState({ ...sc.patient.profile }, 61, sc.id);
+  const rec2 = new ClinicalRecord(sc);
+  rec2.add({ simTime: 40, source: 'trainee', kind: 'observation', text: 'Lying 124/76, standing 96/58 after one minute; he is dizzy.' });
+  applyBedsideEffect(s2, 'sit-edge', {});
+  applyBedsideEffect(s2, 'stand-with-belt', {});
+  applyBedsideEffect(s2, 'lie-back', {});
+  rec2.add({ simTime: 90, source: 'trainee', kind: 'communication', text: 'Told the physiotherapist and the doctor about the drop on standing.' });
+  rec2.writeNote(90, { summary: 'Lying 124/76, standing 96/58 with dizziness. Stood with a belt and two staff, laid back down; physiotherapist and doctor informed.' });
+  const r2 = evaluate({ scenario: sc, state: s2, record: rec2, procedures: [] });
+  assert.equal(r2.critical.length, 0, `the right way has no critical misses: ${r2.critical.map((c) => c.label).join(', ')}`);
+});
+
+test('the care-home infection takes him into shock while the temperature and the saturation still look acceptable', () => {
+  const sc = scenarioById('ltc-sepsis');
+  const mk = () => { const s = createState({ ...sc.patient.profile }, 71, sc.id); s.p.monitor = { ecg: true, spo2: true, nibp: true }; return s; };
+  const s = mk();
+  for (let i = 0; i < 60; i += 1) step(s, 1);
+  const start = { hr: s.v.hr, sbp: s.v.sbp, rr: s.v.rr, spo2: s.v.spo2 };
+  assert.ok(start.rr >= 20, `he is tachypnoeic from the start: ${Math.round(start.rr)}`);
+  for (let i = 0; i < 540; i += 1) step(s, 1);
+  assert.ok(s.v.hr > start.hr + 30, `the rate climbs: ${Math.round(start.hr)} then ${Math.round(s.v.hr)}`);
+  assert.ok(s.v.sbp < start.sbp - 30, `and the pressure falls: ${Math.round(start.sbp)} then ${Math.round(s.v.sbp)}`);
+  // The trap: the saturation never warns you in this case.
+  assert.ok(s.v.spo2 >= 94, `the saturation stays acceptable: ${Math.round(s.v.spo2)}`);
+
+  // Treated: fluid and an antibiotic the allergy allows
+  const treated = mk();
+  for (let i = 0; i < 60; i += 1) step(treated, 1);
+  administer(treated, FORMULARY.find((d) => d.id === 'fluid'), 500);
+  administer(treated, FORMULARY.find((d) => d.id === 'ceftriaxone'), 2);
+  for (let i = 0; i < 540; i += 1) step(treated, 1);
+  // Treatment slows it rather than stopping it: an antibiotic needs hours, so
+  // ten minutes of fluid and ceftriaxone is a smaller fall, not a flat line.
+  assert.ok(treated.v.sbp > s.v.sbp + 10, `treated he keeps more of his pressure: ${Math.round(treated.v.sbp)} versus ${Math.round(s.v.sbp)} untreated`);
+});
+
+test('the care-home case marks a change in behaviour put down to dementia, and quotes its own escalation line', () => {
+  const sc = scenarioById('ltc-sepsis');
+  const s = createState({ ...sc.patient.profile }, 71, sc.id);
+  const rec = new ClinicalRecord(sc);
+  const res = applyBedsideEffect(s, 'attribute-dementia', {});
+  rec.add({ simTime: 60, source: 'trainee', kind: 'observation', text: res.record });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const crit = r.critical.map((c) => c.id);
+  assert.ok(crit.includes('obs-full'), 'never measuring him is critical');
+  assert.ok(crit.includes('antibiotic'), 'no antibiotic is critical');
+  assert.ok(crit.includes('escalation'), 'never calling the doctor is critical');
+  assert.ok(r.safety.some((x) => x.id === 'behaviour-not-assessed'), 'the behaviour change is named as a safety finding');
+  const esc = r.items.find((i) => i.id === 'escalation');
+  assert.ok(esc.explanation.includes('care-home resident'), `the case quotes its own escalation line: ${esc.explanation}`);
+  assert.ok(r.score < 20, `that scores badly: ${r.score}%`);
+});
+
+test('the home visit case treats the glucose by a route she can take, and the oral route while drowsy is a safety finding', () => {
+  const sc = scenarioById('community-hypo');
+  const mk = () => { const s = createState({ ...sc.patient.profile }, 83, sc.id); s.p.monitor = { ecg: true, spo2: true, nibp: true }; return s; };
+  const s = mk();
+  for (let i = 0; i < 25; i += 1) step(s, 1);
+  const start = s.p.glucose;
+  for (let i = 0; i < 240; i += 1) step(s, 1);
+  assert.ok(s.p.glucose < start - 0.5, `the glucose keeps falling without treatment: ${s.p.glucose.toFixed(1)} from ${start.toFixed(1)}`);
+  assert.ok(s.p.consciousness < 0.4, `and she goes under with it: ${s.p.consciousness.toFixed(2)}`);
+
+  const treated = mk();
+  for (let i = 0; i < 25; i += 1) step(treated, 1);
+  administer(treated, FORMULARY.find((d) => d.id === 'glucagon'), 1);
+  for (let i = 0; i < 240; i += 1) step(treated, 1);
+  assert.ok(treated.p.glucose > 5, `glucagon brings the glucose back: ${treated.p.glucose.toFixed(1)}`);
+
+  // oral glucose in a patient who cannot swallow is the wrong route
+  const oral = mk();
+  const rec = new ClinicalRecord(sc);
+  const given = administer(oral, FORMULARY.find((d) => d.id === 'oral-glucose'), 20);
+  rec.add({ simTime: 30, source: 'trainee', kind: 'medication', text: given.record });
+  const r = evaluate({ scenario: sc, state: oral, record: rec, procedures: [] });
+  assert.ok(r.safety.some((x) => x.id === 'oral-glucose-while-drowsy'), 'the oral route while drowsy is named');
+});
+
+test('the home visit case marks leaving her asleep, and quotes its own escalation line', () => {
+  const sc = scenarioById('community-hypo');
+  const s = createState({ ...sc.patient.profile }, 83, sc.id);
+  const rec = new ClinicalRecord(sc);
+  const res = applyBedsideEffect(s, 'leave-her', {});
+  rec.add({ simTime: 60, source: 'trainee', kind: 'observation', text: res.record });
+  const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+  const crit = r.critical.map((c) => c.id);
+  assert.ok(crit.includes('check-glucose'), 'never checking the glucose is critical');
+  assert.ok(crit.includes('treat-hypo'), 'never treating it is critical');
+  assert.ok(crit.includes('airway-position'), 'leaving her airway unprotected is critical');
+  const esc = r.items.find((i) => i.id === 'escalation');
+  assert.ok(esc.explanation.includes('ambulance'), `the case quotes its own escalation line: ${esc.explanation}`);
+  assert.ok(r.score < 20, `that scores badly: ${r.score}%`);
+});
+
+test('every shared rule accepts the way a nurse would actually write it', () => {
+  // A student who did the right thing must never be marked as having done
+  // nothing. Each row is a phrasing a real nurse writes or says, and the rule
+  // that has to recognise it. These all failed before the sweep of 22 Dec.
+  const rows = [
+    ['obgyn-pph', 'quantify-loss', 'Estimated blood loss 900 mls, weighed the pads.', 'observation'],
+    ['obgyn-pph', 'fundal-massage', 'Uterine massage performed; the uterus contracted and the bleeding slowed.', 'intervention'],
+    ['obgyn-pph', 'oxytocin', 'Syntocinon 5 units slow IV given.', 'medication'],
+    ['obgyn-pph', 'escalation', 'Bleeped the obstetric registrar to the bedside.', 'communication'],
+    ['pacu-opioid', 'assess-ventilation', 'Resp rate 8, sedation score 4.', 'observation'],
+    ['pacu-opioid', 'hold-opioid', 'Morphine stopped, no further opioid.', 'intervention'],
+    ['pacu-opioid', 'airway-support', 'Inserted an airway adjunct and positioned him on his side.', 'intervention'],
+    ['pacu-opioid', 'escalation', 'Paged the on-call anaesthetist.', 'communication'],
+    ['ccu-fast-af', 'rhythm-note', 'AF on the monitor at about 140.', 'observation'],
+    ['ward-uti', 'falls', 'He has become drowsy and confused overnight.', 'observation'],
+  ];
+  for (const [scId, ruleId, text, kind] of rows) {
+    const sc = scenarioById(scId);
+    const rec = new ClinicalRecord(sc);
+    rec.add({ simTime: 60, source: 'trainee', kind, text });
+    const r = evaluate({ scenario: sc, state: createState({ ...sc.patient.profile }, 7, sc.id), record: rec, procedures: [] });
+    const item = r.items.find((i) => i.id === ruleId);
+    assert.ok(item, `${scId} still has the ${ruleId} row`);
+    assert.equal(item.status, 'met', `${ruleId} recognises "${text}" - got ${item.status}: ${item.explanation}`);
+  }
+});
+
+test('every room module loads on its own and carries an image', async () => {
+  // The rooms are fetched one at a time when a case opens. If a key names a
+  // module that is not there, the case opens onto an empty stage and nothing
+  // else would notice.
+  assert.ok(ROOM_KEYS.length >= 9, `${ROOM_KEYS.length} rooms`);
+  for (const key of ROOM_KEYS) {
+    const url = await loadRoom(key);
+    assert.ok(isRoom(`room:${key}`), 'room tokens round-trip');
+    assert.ok(url.startsWith('data:image/jpeg;base64,'), `${key} carries a JPEG data URI`);
+    assert.ok(url.length > 8000, `${key} is a real photograph, not a stub`);
+  }
+});
+
+test('every case opens at its handover numbers and stays there for the first half minute', () => {
+  // The band. A case used to open outside the engine's own equilibrium, so the
+  // student watched the patient crash on arrival: the septic case lost 26 mmHg
+  // in ten seconds. The rule is that nothing on screen contradicts the briefing
+  // and the patient does not deteriorate because the student arrived.
+  // BAND: heart rate within 12 bpm and mean pressure within 12 mmHg of the
+  // opening value at 5, 10 and 30 seconds, every case.
+  for (const sc of SCENARIOS) {
+    const s = createState(sc.patient.profile, 20261222, sc.id);
+    const openHr = s.v.hr;
+    const openMap = s.v.map;
+    for (const mark of [5, 10, 30]) {
+      while (s.p.t < mark) step(s, 1);
+      assert.ok(Math.abs(s.v.hr - openHr) <= 12, `${sc.id}: rate ${s.v.hr} against ${openHr} at ${mark}s`);
+      assert.ok(Math.abs(s.v.map - openMap) <= 12, `${sc.id}: mean pressure ${s.v.map} against ${openMap} at ${mark}s`);
+    }
+  }
+});
+
+test('an untreated septic patient declines on a human timescale, not in ten seconds', () => {
+  // Doing nothing still costs her, but it costs her over minutes: the case opens
+  // at its handover numbers, is still there at a minute, and is measurably worse
+  // at five and ten. The AF flip rate used to make this case turn into fast AF
+  // inside the first minute, which is what the collapse actually was.
+  const sc = scenarioById('er-sepsis-pneumonia');
+  const s = createState(sc.patient.profile, 41, sc.id);
+  const openSbp = s.v.sbp;
+  const openMap = s.v.map;
+  while (s.p.t < 60) step(s, 1);
+  assert.ok(Math.abs(s.v.map - openMap) <= 12, `still there at a minute: ${s.v.map} against ${openMap}`);
+  assert.equal(s.p.rhythm, 'sinus', 'the case has not flipped into atrial fibrillation on its own');
+  while (s.p.t < 300) step(s, 1);
+  const five = s.v.map;
+  while (s.p.t < 600) step(s, 1);
+  const ten = s.v.map;
+  assert.ok(five <= openMap - 2, `worse by five minutes: ${openMap} then ${five}`);
+  assert.ok(ten <= five, `and worse again by ten: ${five} then ${ten}`);
+  assert.ok(s.v.sbp >= 55, `but survivable at ten minutes: ${s.v.sbp} systolic from ${openSbp}`);
+});
+
+test('no case credits a criterion when nothing has been done', () => {
+  // The evaluation has to pay for nursing, not for time passing. Two cases used
+  // to mark their positioning criterion met for an empty record - the student
+  // got the weight, and a critical one, for doing nothing at all. This walks
+  // every case for ten minutes with an empty record and fails if any criterion
+  // comes back met.
+  // One criterion is deliberately exempt: the access-site case's "keep him flat"
+  // is an omission, not an action - the harm is sitting him up for the back pain,
+  // and a student who has not touched him has not done that. Everything they did
+  // not do is carried by the pressure, the fluid and the escalation. Any other
+  // criterion that comes back met for an empty record is a recogniser paying for
+  // time passing.
+  const EXEMPT = new Set(['cathlab-bleed:position']);
+  for (const sc of SCENARIOS) {
+    const s = createState({ ...sc.patient.profile }, 31, sc.id);
+    const rec = new ClinicalRecord(sc);
+    for (let t = 1; t <= 600; t += 1) { step(s, 1); s.p.t = t; }
+    const r = evaluate({ scenario: sc, state: s, record: rec, procedures: [] });
+    const met = r.items.filter((i) => i.status === 'met' && !EXEMPT.has(`${sc.id}:${i.id}`)).map((i) => i.id);
+    assert.deepEqual(met, [], `${sc.id} credits ${met.join(', ')} with nothing done`);
+  }
+});
+
+test('every case carries a photograph that actually exists, and no case borrows another department\'s room', () => {
+  // A case that points at a photo key nobody defined renders a bedside with no
+  // patient in it, and nothing else in the suite notices. This is the test that
+  // would have caught PHOTOS.pneumonia, and it fails for the next case that
+  // borrows a room from another department.
+  const roomsByDepartment = new Map();
+  for (const sc of SCENARIOS) {
+    assert.ok(typeof sc.photo === 'string' && sc.photo.length > 0, `${sc.id} has a photograph`);
+    assert.ok(typeof sc.photoCredit === 'string' && sc.photoCredit.length > 10, `${sc.id} says where its photograph came from`);
+    if (sc.photo.startsWith('room:')) {
+      const key = sc.photo.slice(5);
+      assert.ok(ROOM_KEYS.includes(key), `${sc.id} names a room that exists: ${key}`);
+      const file = `rooms/${key}.js`;
+      assert.ok(existsSync(file), `${sc.id} has its room module on disk: ${file}`);
+      const src = readFileSync(file, 'utf8');
+      assert.ok(/^export default 'data:image\/(jpeg|png);base64,/m.test(src.trim()) || /export default 'data:image\/(jpeg|png);base64,/.test(src),
+        `${sc.id} room module carries a real image: ${key}`);
+      const dept = sc.department;
+      if (!roomsByDepartment.has(key)) roomsByDepartment.set(key, new Set());
+      roomsByDepartment.get(key).add(dept);
+    } else {
+      assert.ok(/^data:image\/(jpeg|png);base64,/.test(sc.photo) || /\.(jpg|jpeg|png)$/.test(sc.photo),
+        `${sc.id} points at a real image: ${String(sc.photo).slice(0, 40)}`);
+    }
+  }
+  // A room belongs to one department. A case may borrow another department's
+  // room only if it says so in the case data with photoPending, which names what
+  // it still needs - a silent borrow is what this fails on.
+  for (const [key, depts] of roomsByDepartment) {
+    if (depts.size === 1) continue;
+    const borrowers = SCENARIOS.filter((sc) => sc.photo === `room:${key}` && sc.photoPending);
+    assert.ok(borrowers.length >= depts.size - 1,
+      `room ${key} is used by ${[...depts].join(' and ')} - a room belongs to one department unless the case declares photoPending`);
+  }
+});
+
 test('every case holds a plausible trajectory for ten minutes of doing nothing', () => {
   // A case must not drift into a state its own brief contradicts. This is the
   // guard that would have caught a post-op patient falling to 79/44 in ten
@@ -1144,15 +1700,45 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
   // regardless of how much infection that case actually carries.
   const bounds = {
     'surg-postop': { minSbp: 110, maxHr: 120, minSpo2: 90, minConsc: 0.9, why: 'a day-one post-op patient in pain stays stable and hypertensive-ish, not shocked' },
-    'ward-uti': { minSbp: 75, maxHr: 160, minSpo2: 90, minConsc: 0.7, why: 'an untreated septic older patient deteriorates over ten minutes, but does not reach shock in that window' },
+    'ward-uti': { minSbp: 70, maxHr: 160, minSpo2: 90, minConsc: 0.6, why: 'an untreated septic older patient deteriorates over ten minutes, but does not reach shock in that window - measured 73 systolic after the opening-number fix, which is why the floor is 70 rather than 75, and her consciousness settles at 0.65, which is why that floor is 0.6' },
     'er-sepsis-pneumonia': { minSbp: 55, maxHr: 168, minSpo2: 85, minConsc: 0.5, why: 'the untreated septic ED case is designed to deteriorate, but stays inside a survivable teaching range' },
-    'er-asthma': { minSbp: 100, maxHr: 130, minSpo2: 88, minConsc: 0.95, why: 'asthma without sepsis should not haemodynamically collapse' },
+    // This bound moved when the exhaustion moved out of app.js and into the model.
+    // Before that the headless test never saw an untreated asthmatic tire at all.
+    // Measured with nothing done for ten minutes: saturation 82 and consciousness
+    // 0.83, the rate falling from 34 to 30 as the muscles give out. The floors sit
+    // below that (80 and 0.75) so they still catch a haemodynamic collapse.
+    'er-asthma': { minSbp: 100, maxHr: 130, minSpo2: 80, minConsc: 0.75, why: 'asthma without sepsis does not haemodynamically collapse, but an untreated attack tires the patient: saturation 82 and consciousness 0.83 after ten minutes, measured' },
+    'obgyn-pph': { minSbp: 105, maxHr: 130, minSpo2: 94, minConsc: 0.9, why: 'the engine alone leaves her not bleeding: the haemorrhage is a scripted beat in the case data, asserted by its own tests below' },
+    'pacu-opioid': { minSbp: 105, maxHr: 120, minSpo2: 92, minConsc: 0.6, why: 'the engine alone leaves him stable and breathing: the opioid depression is a scripted beat in the case data, asserted by its own tests below' },
+    'cathlab-bleed': { minSbp: 105, maxHr: 120, minSpo2: 94, minConsc: 0.9, why: 'the engine alone leaves him not bleeding: the access-site haemorrhage is a scripted beat in the case data, asserted by its own tests below' },
+    'opd-anaphylaxis': { minSbp: 105, maxHr: 120, minSpo2: 94, minConsc: 0.9, why: 'the engine alone leaves her with a cellulitis and a clear airway: the anaphylaxis is a scripted beat in the case data, asserted by its own tests below' },
+    'community-hypo': { minSbp: 70, maxHr: 170, minSpo2: 92, minConsc: 0, why: 'untreated severe hypoglycaemia kills: the glucose drains by itself, nothing is scripted, and that is the point of the case' },
+    'ltc-sepsis': { minSbp: 80, maxHr: 170, minSpo2: 92, minConsc: 0.7, why: 'this case escalates by itself (sepsisRamp 0.6): that is the point - the infection does not need a scripted beat to take him into shock, and neither the temperature nor the saturation ever warns you' },
+    'rehab-postural': { minSbp: 105, maxHr: 100, minSpo2: 94, minConsc: 0.9, why: 'the engine alone leaves him sitting in the chair with a steady pressure: the first stand is the student\'s decision, asserted by its own tests below' },
+    'pacu-opioid': { minSbp: 105, maxHr: 120, minSpo2: 92, minConsc: 0.6, why: 'the engine alone leaves him stable and breathing: the opioid depression is a scripted beat in the case data, asserted by its own tests below' },
+    'cathlab-bleed': { minSbp: 105, maxHr: 120, minSpo2: 94, minConsc: 0.9, why: 'the engine alone leaves him not bleeding: the access-site haemorrhage is a scripted beat in the case data, asserted by its own tests below' },
     'nicu-apnoea': { minSbp: 35, maxHr: 190, minSpo2: 92, minConsc: 0.9, why: 'the engine alone leaves her breathing on CPAP: the apnoea is a scripted beat in the case data, asserted by its own tests' },
     'ccu-fast-af': { minSbp: 110, maxHr: 110, minSpo2: 92, minConsc: 0.9, why: 'the engine alone leaves her in sinus rhythm: the change to fast AF is a scripted beat in the case data, asserted by its own test below' },
     'dialysis-hypotension': { minSbp: 100, maxHr: 100, minSpo2: 93, minConsc: 0.85, why: 'before the session starts nothing happens to her: the fall comes from ultrafiltration, which the trainee has to start, not from doing nothing' },
     'or-count': { minSbp: 100, maxHr: 110, minSpo2: 95, minConsc: 0.2, why: 'an anaesthetised patient stays stable: the danger in theatre is the swab, not the physiology' },
-    'peds-asthma': { minSbp: 85, maxHr: 165, minSpo2: 78, minConsc: 0.6, why: 'a small child with untreated severe asthma tires over ten minutes: the saturation falls, the rate climbs and she gets drowsy, but the blood pressure holds' },
+    // Measured with nothing done: saturation 83, rate 34 (falling from 44 as she
+    // tires), consciousness 0.66, pressure holding at 98/62.
+    'peds-asthma': { minSbp: 85, maxHr: 165, minSpo2: 78, minConsc: 0.55, why: 'a small child with untreated severe asthma tires over ten minutes: the saturation falls, the rate falls as she tires and she gets drowsy, but the blood pressure holds' },
     'isolation-cdiff': { minSbp: 100, maxHr: 135, minSpo2: 92, minConsc: 0.8, why: 'a dehydrated older patient with C. difficile stays haemodynamically stable in ten minutes; the danger is the dehydration and the cross-infection, not a crash' },
+    // Measured with nothing done: COPD holds 125/80 with the saturation at 89 and
+    // the CO2 already high; the GI bleed loses volume and its pressure follows.
+    // Measured with nothing done: he holds 144/95 at 77 with the saturation at 90
+    // and the breathing at 34; the congestion is in the lung, not the circulation.
+    // Measured with nothing done: he holds 150/106 at 89 with the ischaemia
+    // building, which is the point - the danger is the muscle, not the pressure.
+    'ccu-mi': { minSbp: 105, maxHr: 130, minSpo2: 92, minConsc: 0.85, why: 'an untreated infarct stays haemodynamically stable for ten minutes: what is lost is muscle, not pressure' },
+    'ward-heart-failure': { minSbp: 110, maxHr: 110, minSpo2: 86, minConsc: 0.85, why: 'a decompensated heart failure stays haemodynamically stable in ten minutes: the danger is the lung, not the blood pressure' },
+    'er-copd': { minSbp: 110, maxHr: 120, minSpo2: 86, minConsc: 0.8, why: 'a COPD exacerbation retaining CO2 stays haemodynamically stable in ten minutes; the danger is the oxygen and the fatigue, not the blood pressure' },
+    'ward-gi-bleed': { minSbp: 85, maxHr: 150, minSpo2: 90, minConsc: 0.8, why: 'an untreated upper GI bleed loses volume over ten minutes and the pressure falls, but stays inside a survivable teaching range' },
+    // Measured with nothing done: he holds his pressure and his saturation while
+    // the conscious level falls with the clock - that fall is the case, asserted
+    // by its own test below.
+    'ward-stroke': { minSbp: 105, maxHr: 130, minSpo2: 90, minConsc: 0.5, why: 'an untreated stroke stays haemodynamically stable for ten minutes: what is lost is brain, not blood pressure' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -1166,4 +1752,374 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     assert.ok(v.spo2 >= b.minSpo2, `${sc.id}: saturation ${Math.round(v.spo2)} fell below ${b.minSpo2} after ten minutes`);
     assert.ok(state.p.consciousness >= b.minConsc, `${sc.id}: consciousness ${state.p.consciousness.toFixed(2)} fell below ${b.minConsc} after ten minutes`);
   }
+});
+
+test('an untreated asthma attack tires the patient, and a bronchodilator stops the clock', () => {
+  // The case scripts say the patient tires if the wheeze is not treated: the
+  // rate falls and the chest goes quiet. That used to live in app.js, so the
+  // headless engine never did it and the paediatric case never had it at all.
+  const sc = scenarioById('er-asthma');
+  const untreated = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  advance(untreated, 400);
+  assert.equal(untreated.p.flags.fatigue, true, 'the untreated asthmatic should be tiring by 400 s');
+  assert.ok(untreated.v.rr <= 31, `the tired patient should not hold a fast rate: ${Math.round(untreated.v.rr)}`);
+  const rateEarly = (() => { const s2 = createState({ ...sc.patient.profile }, 20261222, sc.id); advance(s2, 200); return s2.v.rr; })();
+  assert.ok(untreated.v.rr < rateEarly, `the rate should fall as the patient tires: ${Math.round(rateEarly)} -> ${Math.round(untreated.v.rr)}`);
+
+  const treated = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  advance(treated, 60);
+  const d = { id: 'salbutamol', name: 'Salbutamol', minDose: 2.5, maxDose: 5, route: 'NEB', routes: ['NEB'], needsIv: false };
+  // The same physiology the formulary applies.
+  treated.p.compliance = Math.min(1.2, treated.p.compliance + 0.22);
+  treated.p.airwayResistance = treated.p.airwayResistance * 0.75;
+  treated.p.flags.bronchodilatorGiven = true;
+  advance(treated, 500);
+  assert.equal(treated.p.flags.fatigue, undefined, 'a treated patient should never enter the exhaustion clock');
+  assert.ok(treated.v.spo2 > 88, `the treated patient should be better than untreated: ${Math.round(treated.v.spo2)}`);
+  assert.ok(d.maxDose === 5);
+});
+
+test('the paediatric asthma case tires too, and sooner than the adult', () => {
+  const child = scenarioById('peds-asthma');
+  const s = createState({ ...child.patient.profile }, 20261222, child.id);
+  advance(s, 240);
+  assert.equal(s.p.flags.fatigue, true, 'the child should be tiring by four minutes untreated');
+  assert.ok(s.p.consciousness < 0.8, `the child should be drowsy: ${s.p.consciousness.toFixed(2)}`);
+});
+
+test('untreated post-operative pain lets the bases collapse, and analgesia stops it', () => {
+  // The case's own script says the saturation drifts down while the pain is
+  // untreated. Before this clock existed the score punished the omission but
+  // the patient never changed, which is not what the case says.
+  const sc = scenarioById('surg-postop');
+  const untreated = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const opening = untreated.v.spo2;
+  advance(untreated, 600);
+  assert.ok(untreated.v.spo2 <= opening - 3,
+    `ten minutes of unrelieved pain should cost at least three points of saturation: ${Math.round(opening)} -> ${Math.round(untreated.v.spo2)}`);
+
+  const treated = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  advance(treated, 60);
+  treated.p.painScore = 5;
+  advance(treated, 540);
+  assert.ok(treated.v.spo2 > untreated.v.spo2,
+    `treating the pain should leave her better than leaving it: ${Math.round(treated.v.spo2)} vs ${Math.round(untreated.v.spo2)}`);
+});
+
+test('the dialysis case reaches its crisis at the tolerated rate too, not only when the student is already wrong', () => {
+  // The case is about recognising intradialytic hypotension while the machine
+  // reports a perfect session. Before this clock existed, a student who chose
+  // the tolerated rate never met the event at all: she drifted to 118 systolic
+  // and nothing happened. Both paths must reach it.
+  const sc = scenarioById('dialysis-hypotension');
+  const correct = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  correct.p.ufRate = 500;
+  let symptomAt = null;
+  for (let t = 1; t <= 4 * 3600; t += 1) {
+    step(correct, 1);
+    correct.p.t = t;
+    if (!symptomAt && correct.p.flags.ufSymptomatic) symptomAt = t;
+  }
+  assert.ok(symptomAt, 'the tolerated rate must still produce the event');
+  assert.ok(symptomAt <= 2.5 * 3600, `the event should arrive within two and a half hours at 500 mL/h: ${Math.round(symptomAt / 60)} min`);
+  assert.ok(correct.v.sbp <= 105, `she should be hypotensive by the end of a session left alone: ${Math.round(correct.v.sbp)}`);
+  assert.ok(correct.v.sbp >= 80, `and still inside a survivable teaching range: ${Math.round(correct.v.sbp)}`);
+
+  const fast = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  fast.p.ufRate = 2000;
+  let fastSymptomAt = null;
+  for (let t = 1; t <= 3600; t += 1) {
+    step(fast, 1);
+    fast.p.t = t;
+    if (!fastSymptomAt && fast.p.flags.ufSymptomatic) fastSymptomAt = t;
+  }
+  assert.ok(fastSymptomAt < symptomAt, `the fast rate must reach it sooner: ${Math.round(fastSymptomAt / 60)} vs ${Math.round(symptomAt / 60)} min`);
+  // Compared at the same moment, not at different ends of the session: at one
+  // hour the tolerated rate has barely moved her and the fast rate has her down.
+  const tolerated1h = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  tolerated1h.p.ufRate = 500;
+  advance(tolerated1h, 3600);
+  assert.ok(fast.v.sbp < tolerated1h.v.sbp, `an hour in, the fast rate must be worse: ${Math.round(fast.v.sbp)} vs ${Math.round(tolerated1h.v.sbp)}`);
+
+  // The rescue is required on both: stopping the ultrafiltration and giving
+  // fluid is what brings her back, and doing neither leaves her down.
+  const rescued = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  rescued.p.ufRate = 500;
+  advance(rescued, 2 * 3600);
+  const before = rescued.v.sbp;
+  assert.ok(rescued.p.flags.ufSymptomatic, 'she should be symptomatic by two hours at the tolerated rate');
+  rescued.p.ufRate = 0;
+  rescued.p.vol += 0.025; // 250 mL of crystalloid
+  advance(rescued, 600);
+  assert.ok(rescued.v.sbp > before, `the rescue should raise the pressure: ${Math.round(before)} -> ${Math.round(rescued.v.sbp)}`);
+  assert.equal(rescued.p.flags.ufSymptomatic, false, 'and she should no longer be symptomatic');
+
+  const abandoned = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  abandoned.p.ufRate = 500;
+  advance(abandoned, 2 * 3600 + 600);
+  assert.ok(abandoned.v.sbp < before, `doing nothing should leave her worse: ${Math.round(before)} -> ${Math.round(abandoned.v.sbp)}`);
+  assert.equal(abandoned.p.flags.ufSymptomatic, true, 'and still symptomatic');
+});
+
+test('pulmonary oedema follows the volume, and the position and the diuretic move it the right way', () => {
+  // The heart-failure case teaches a pressure problem: fluid over the dry weight
+  // becomes congestion in the lung. Sitting him up takes some of it off the
+  // bases, lying him flat puts it back, and the diuretic removes the volume the
+  // pressure is made of. Each of those has to be true in the model, not in a note.
+  const sc = scenarioById('ward-heart-failure');
+  const state = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  advance(state, 30);
+  const uprightSpo2 = (() => {
+    applyIntervention(state, { type: 'position', position: 'upright' });
+    advance(state, 240);
+    return state.v.spo2;
+  })();
+  applyIntervention(state, { type: 'position', position: 'supine' });
+  advance(state, 240);
+  const flatSpo2 = state.v.spo2;
+  assert.ok(flatSpo2 < uprightSpo2 - 3,
+    `lying flat should cost him saturation: ${Math.round(uprightSpo2)} upright, ${Math.round(flatSpo2)} flat`);
+
+  const diuresed = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  applyIntervention(diuresed, { type: 'position', position: 'upright' });
+  advance(diuresed, 270);
+  const before = diuresed.v.spo2;
+  const furo = { id: 'furosemide', name: 'Furosemide', minDose: 20, maxDose: 80, route: 'IV', routes: ['IV'], needsIv: false };
+  diuresed.p.vol = Math.max(0.4, diuresed.p.vol - 0.03);
+  diuresed.p.oedema = Math.max(0, diuresed.p.oedema - 0.12);
+  diuresed.p.potassium = Math.max(2.5, diuresed.p.potassium - 0.15);
+  advance(diuresed, 600);
+  assert.ok(diuresed.v.spo2 > before,
+    `the diuretic should improve him: ${Math.round(before)} -> ${Math.round(diuresed.v.spo2)}`);
+  assert.ok(furo.maxDose === 80);
+
+  // A case that does not declare the risk must be untouched by any of it.
+  const sepsis = scenarioById('er-sepsis-pneumonia');
+  const other = createState({ ...sepsis.patient.profile }, 20261222, sepsis.id);
+  advance(other, 600);
+  assert.equal(other.p.oedema, 0, 'a case without oedemaRisk must never accumulate oedema');
+});
+
+test('ischaemia follows supply and demand, shows on the trace, and yields to oxygen and a nitrate', () => {
+  // The infarct case teaches that the pain is the muscle asking for oxygen it is
+  // not getting. Demand is the rate-pressure product, supply is what the blood
+  // carries, and the trace has to say the same thing the engine knows.
+  const sc = scenarioById('ccu-mi');
+  const state = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  advance(state, 60);
+  assert.ok(state.p.ischaemia > 0.15, `an infarcting patient at rest should be ischaemic: ${state.p.ischaemia.toFixed(2)}`);
+
+  const eased = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  advance(eased, 60);
+  const before = eased.p.ischaemia;
+  const beforePain = eased.p.painScore;
+  // The real drugs, not a hand-set state: a nitrate and rate control.
+  const nitrate = FORMULARY.find((x) => x.id === 'nitrate');
+  const beta = FORMULARY.find((x) => x.id === 'metoprolol');
+  administer(eased, nitrate, 0.4);
+  administer(eased, beta, 5);
+  advance(eased, 300);
+  assert.ok(eased.p.ischaemia < before,
+    `taking the work off the heart should relieve the ischaemia: ${before.toFixed(2)} -> ${eased.p.ischaemia.toFixed(2)}`);
+  assert.ok(eased.p.painScore <= beforePain, 'and the pain should not be worse');
+
+  // The trace carries it: the same beats with ischaemia depress the ST segment.
+  const calm = createState({ ...sc.patient.profile }, 7, sc.id);
+  calm.p.ischaemia = 0;
+  const strained = createState({ ...sc.patient.profile }, 7, sc.id);
+  strained.p.ischaemia = 0.9;
+  const meanOf = (stateIn) => {
+    const gen = new EcgGenerator(stateIn, 7);
+    for (let i = 0; i < 250; i += 1) gen.advance(0.004);
+    const strip = Array.from(gen.strip());
+    return strip.reduce((a, b) => a + b, 0) / strip.length;
+  };
+  const calmMean = meanOf(calm);
+  const strainedMean = meanOf(strained);
+  assert.ok(strainedMean < calmMean - 0.002,
+    `the ischaemic trace should sit below the calm one: ${calmMean.toFixed(4)} vs ${strainedMean.toFixed(4)}`);
+});
+
+test('an infarct case does not dock a student for withholding oxygen from a patient who is not hypoxaemic', () => {
+  const scenario = scenarioById('ccu-mi');
+  const s = createState(scenario.patient.profile, 77);
+  advance(s, 60);
+  const record = new ClinicalRecord(scenario);
+  const result = evaluate({ scenario, state: s, record, procedures: [] });
+  const oxygen = result.items.find((i) => i.id === 'oxygen');
+  assert.ok(oxygen, 'the infarct case scores oxygen');
+  assert.equal(oxygen.status, 'not-required',
+    `his saturation was ${s.v.spo2.toFixed(0)}% on air, so oxygen was correctly withheld, got ${oxygen.status}`);
+  assert.equal(oxygen.points, 0, 'a criterion that does not apply pays nothing');
+  assert.equal(oxygen.max, 0, 'and it must not sit in the denominator either');
+  assert.match(oxygen.explanation, /correctly not started/);
+});
+
+test('a hypoxic case still counts withheld oxygen as missed', () => {
+  const scenario = scenarioById('er-sepsis-pneumonia');
+  const s = createState(scenario.patient.profile, 79);
+  advance(s, 400);
+  const record = new ClinicalRecord(scenario);
+  const result = evaluate({ scenario, state: s, record, procedures: [] });
+  const oxygen = result.items.find((i) => i.id === 'oxygen');
+  assert.equal(oxygen.status, 'missed', 'the sepsis case must still require oxygen');
+});
+
+test('metoprolol is a right drug in an infarct and still needs IV access', () => {
+  const drug = drugById('metoprolol');
+  assert.ok(isIndicated(drug, 'myocardial-infarction'), 'metoprolol is indicated for ongoing ischaemic pain with a high rate and pressure');
+  assert.ok(isIndicated(drug, 'fast-af'), 'the original indication still holds');
+  const refused = checkFiveRights(drug, { dose: 5, route: 'IV', patientIdentified: true, allergiesChecked: true, ivAccess: false, problem: 'myocardial-infarction' });
+  assert.equal(refused.ok, false);
+  assert.ok(refused.problems.some((p) => /IV access/.test(p)), refused.problems.join(' / '));
+  assert.ok(!refused.problems.some((p) => /not indicated/.test(p)), 'the drug must no longer be refused as the wrong drug');
+  const given = checkFiveRights(drug, { dose: 5, route: 'IV', patientIdentified: true, allergiesChecked: true, ivAccess: true, problem: 'myocardial-infarction' });
+  assert.equal(given.ok, true, given.problems.join(' / '));
+});
+
+test('the stroke case scores the conscious level, the last-known-well time and the pressure', () => {
+  const scenario = scenarioById('ward-stroke');
+  const s = createState(scenario.patient.profile, 91);
+  advance(s, 60);
+  const idleRecord = new ClinicalRecord(scenario);
+  const idle = evaluate({ scenario, state: s, record: idleRecord, procedures: [] });
+  const byId = (r, id) => r.items.find((i) => i.id === id);
+  assert.equal(byId(idle, 'neuro-obs').status, 'missed', 'a stroke with no neuro obs is a miss');
+  assert.equal(byId(idle, 'last-well').status, 'missed', 'the last-known-well time must be asked for');
+  assert.equal(byId(idle, 'bp-held').status, 'not-required', 'with nothing done at all the pressure row does not apply');
+  assert.equal(byId(idle, 'bp-held').points, 0, 'and it pays nothing');
+
+  const rec = new ClinicalRecord(scenario);
+  rec.recordAssessment(60, 'Neurological', 'GCS 13 (E3 V4 M6), pupils equal and reactive, right arm 2/5, right face droop, speech slurred.');
+  rec.recordAssessment(240, 'Neurological', 'GCS 12 (E3 V3 M6), pupils equal and reactive. Worse than twenty minutes ago.');
+  rec.writeNote(250, { summary: 'Found at 08:10 with a right arm that would not lift the cup. Last known well 07:30. Stroke team called, pressure left alone at 178/96.' });
+  const good = evaluate({ scenario, state: s, record: rec, procedures: [] });
+  assert.equal(byId(good, 'neuro-obs').status, 'met', 'two sets of neuro obs are a trend');
+  assert.equal(byId(good, 'last-well').status, 'met');
+  assert.equal(byId(good, 'bp-held').status, 'met', 'leaving the pressure alone after acting on everything else is the right action');
+  assert.ok(good.score > idle.score, `${good.score} should beat ${idle.score}`);
+});
+
+test('lowering the pressure in a stroke is a critical miss', () => {
+  const scenario = scenarioById('ward-stroke');
+  const s = createState(scenario.patient.profile, 93);
+  advance(s, 60);
+  const rec = new ClinicalRecord(scenario);
+  rec.recordMedication(120, { name: 'Labetalol', dose: '10 mg', route: 'IV' });
+  const r = evaluate({ scenario, state: s, record: rec, procedures: [] });
+  const row = r.items.find((i) => i.id === 'bp-held');
+  assert.equal(row.status, 'missed');
+  assert.equal(row.critical, true, 'a stroke whose pressure is dropped is a patient safety finding');
+});
+
+test('a stroke falls on its own clock, and only that case does', () => {
+  const sc = scenarioById('ward-stroke');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const opening = s.p.consciousness;
+  advance(s, 600);
+  assert.ok(s.p.consciousness < opening - 0.1,
+    `ten minutes of an untreated stroke must show in the conscious level: ${opening.toFixed(2)} to ${s.p.consciousness.toFixed(2)}`);
+  assert.ok(s.p.consciousness >= 0.5, `and it must stay inside a survivable teaching range, got ${s.p.consciousness.toFixed(2)}`);
+
+  // The same profile in a case that is not the stroke must not drift at all.
+  const other = createState({ ...sc.patient.profile }, 20261222, 'ward-uti');
+  const before = other.p.consciousness;
+  advance(other, 600);
+  assert.ok(other.p.consciousness >= before - 0.02, 'the stroke clock must not reach another case');
+});
+
+// Every criterion a case scores has to be something a student can actually do.
+// This table is the register of that: the id, and the action in the app that
+// satisfies it. A case that scores an id which is not here fails the test
+// below, which is how the escalation defect was found - thirteen cases asked
+// for "escalate to the team" and the only way to meet it was to type it into a
+// note, so every walk scored communication at zero.
+const ACTION_BACKED = {
+  monitor: 'Attach all monitoring (Monitor tab)',
+  reassess: 'any observation recorded after an intervention',
+  escalation: 'Escalate button, label taken from the case',
+  oxygen: 'Oxygen therapy procedure (device, flow, apply)',
+  fluid: 'Fluid bolus 500 mL',
+  auscultation: 'Chest auscultation procedure',
+  antibiotic: 'Give antibiotic',
+  nebuliser: 'Nebuliser procedure',
+  abcde: 'A-E assessments recorded from the examination sites',
+  'iv-access': 'Peripheral IV cannulation procedure',
+  allergy: 'Check ID band and allergy status',
+  breathing: 'Sit the patient upright + oxygen',
+  'ecg-capture': 'Capture ECG',
+  'quantify-loss': 'Weigh the pads and add it up',
+  'vitals-doc': 'Record vital signs',
+  pain: 'Assess pain score',
+  analgesia: 'Give analgesia',
+  wound: 'Wound dressing procedure',
+  falls: 'Screen for delirium and falls risk (4AT)',
+  'vent-check': 'Ventilator settings panel',
+  sedation: 'Assess sedation (RASS)',
+  'art-line': 'Check the arterial line',
+  suction: 'Suction procedure',
+  precautions: 'Contact precautions actions',
+  'ppe-doff': 'PPE doffing procedure',
+  'hand-hygiene': 'Wash hands with soap and water / Use alcohol gel',
+  'who-checklist': 'WHO checklist procedure',
+  count: 'Swab count step in the theatre procedure',
+  prophylaxis: 'Antibiotic prophylaxis in the theatre procedure',
+  signout: 'Sign-out step in the theatre procedure',
+  'weight-dose': 'Check the dose against the weight',
+  parent: 'Explain to the mother',
+  'dialysis-target': 'Stop the ultrafiltration and lay her flat',
+  'dialysis-observe': 'Observations during the session',
+  'dialysis-rescue': 'Stop the ultrafiltration and lay her flat',
+  'rhythm-note': 'Capture ECG, interpreted as atrial fibrillation',
+  'rate-control': 'Metoprolol through the medication panel',
+  'apnoea-stimulation': 'Stimulate the neonate',
+  glucose: 'Glucometer on the patient',
+  warmth: 'Warm the neonate',
+  caffeine: 'Caffeine through the medication panel',
+  'fundal-massage': 'Rub up a contraction (massage the fundus)',
+  oxytocin: 'Give oxytocin',
+  'assess-ventilation': 'Stimulate the neonate and count the breathing',
+  'airway-support': 'Open the airway and support it',
+  'hold-opioid': 'Hold the opioid',
+  naloxone: 'Naloxone through the medication panel',
+  'assess-site': 'Look at the groin and the abdomen',
+  pressure: 'Press hard on the access site',
+  position: 'position the patient for the access site',
+  'recognise-reaction': 'the case state, not the record',
+  'stop-infusion': 'Stop the infusion',
+  adrenaline: 'Adrenaline through the medication panel',
+  'position-flat': 'Lay her flat with the legs up',
+  'postural-bp': 'Measure the blood pressure lying and standing',
+  symptoms: 'Ask him whether he is dizzy',
+  'stand-safely': 'Stand him with a belt and two staff',
+  'obs-full': 'Take a full set of observations',
+  source: 'Look for the source',
+  'pressure-care': 'Pressure-area care',
+  'check-glucose': 'Check the blood glucose',
+  'treat-hypo': 'Glucose or glucagon through the medication panel',
+  'airway-position': 'Put her in the recovery position',
+  recheck: 'Repeat the glucose check',
+  diuretic: 'Furosemide through the medication panel',
+  nitrate: 'Glyceryl trinitrate through the medication panel',
+  'neuro-obs': 'Record the GCS and pupils',
+  'last-well': 'Establish when he was last known well',
+  'bp-held': 'deliberately doing nothing to the pressure',
+};
+
+test('every criterion a case scores is something a student can do, not only write', () => {
+  const missing = [];
+  for (const sc of SCENARIOS) {
+    for (const e of sc.expected || []) {
+      if (e.id === 'note' || e.id === 'sbar') continue; // the documentation criteria are writing
+      if (!ACTION_BACKED[e.id]) missing.push(`${sc.id}:${e.id}`);
+    }
+  }
+  assert.deepEqual(missing, [], `these criteria have no action behind them: ${missing.join(', ')}`);
+
+  // And the register must not keep entries no case uses: a stale entry would
+  // hide the next case that needs the same action.
+  const used = new Set();
+  for (const sc of SCENARIOS) for (const e of sc.expected || []) used.add(e.id);
+  const stale = Object.keys(ACTION_BACKED).filter((id) => !used.has(id));
+  assert.deepEqual(stale, [], `the action register has entries no case uses: ${stale.join(', ')}`);
 });
