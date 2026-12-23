@@ -240,6 +240,31 @@ export const FORMULARY = [
     },
   },
   {
+    id: 'furosemide',
+    name: 'Furosemide',
+    strength: '40 mg in 4 mL',
+    unit: 'mg',
+    minDose: 20,
+    maxDose: 80,
+    route: 'IV',
+    routes: ['IV'],
+    needsIv: false,
+    indications: ['pulmonary-oedema', 'fluid-overload', 'heart-failure'],
+    timing: 'Given slowly, and it works over the next half hour, not in the next minute',
+    note: 'Takes the volume off that the congestion is made of. It does not open the airway, so oxygen still matters while it works.',
+    apply(state, dose) {
+      const p = state.p;
+      const f = dose / 40;
+      p.vol = clamp(p.vol - 0.03 * f, 0.4, 1.3);
+      if (p.oedemaRisk) p.oedema = clamp((p.oedema ?? 0) - 0.12 * f, 0, 1);
+      p.potassium = clamp((p.potassium ?? 4.2) - 0.15 * f, 2.5, 6);
+      return {
+        message: `Furosemide ${dose} mg given. The volume comes off over the next half hour; the oxygen is still doing the work until then.`,
+        record: `Furosemide ${dose} mg intravenously.`,
+      };
+    },
+  },
+  {
     id: 'paracetamol',
     name: 'Paracetamol',
     strength: '1 g',
