@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=54';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=54';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=54';
-import { examine, siteById } from './findings.js?v=54';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=54';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=54';
-import { evaluate } from './evaluate.js?v=54';
-import { ClinicalAudio } from './audio.js?v=54';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=54';
-import { PHOTOS } from './photos.js?v=54';
-import { loadRoom, isRoom } from './rooms.js?v=54';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=54';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=54';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=54';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=54';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=54';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=54';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=54';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=54';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=55';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=55';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=55';
+import { examine, siteById } from './findings.js?v=55';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=55';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=55';
+import { evaluate } from './evaluate.js?v=55';
+import { ClinicalAudio } from './audio.js?v=55';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=55';
+import { PHOTOS } from './photos.js?v=55';
+import { loadRoom, isRoom } from './rooms.js?v=55';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=55';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=55';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=55';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=55';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=55';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=55';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=55';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=55';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -792,14 +792,13 @@ function runScript() {
   app.scenario.script.forEach((beat, i) => {
     if (app.scriptDone.includes(i) || t < beat.at) return;
     app.scriptDone.push(i);
-    if (app.scenario.id === 'er-asthma') {
-      const nebulised = app.procedureRuns.some((p) => p.id === 'nebuliser' && p.done);
-      if (!nebulised && beat.at >= 300) {
-        app.engine.p.flags.silentChest = true;
-        app.engine.p.flags.fatigue = true;
-        app.engine.p.compliance = Math.min(app.engine.p.compliance, 0.45);
-        app.engine.p.shunt = Math.min(0.35, app.engine.p.shunt + 0.08);
-        logEvent(app.engine, 'system', 'deterioration', 'Respiratory effort is falling and the chest is quieter.');
+    // The exhaustion itself is the engine's (see the bronchospasm clock in
+    // engine.js, which covers both asthma cases and can be tested headlessly).
+    // What belongs here is telling the student: one record entry and one alert,
+    // once, when the engine says the patient has started to tire.
+    if (app.scenario.id === 'er-asthma' || app.scenario.id === 'peds-asthma') {
+      if (app.engine.p.flags.fatigue && !app.flags.fatigueNoted) {
+        app.flags.fatigueNoted = true;
         app.record.add({ simTime: t, source: 'system', kind: 'event', text: 'The chest has become quiet and the patient is tiring. This is a deterioration, not an improvement.' });
         toast($('#toast-host'), 'The patient is tiring. Reassess now.', 'bad');
       }
