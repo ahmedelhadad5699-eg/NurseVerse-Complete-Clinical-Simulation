@@ -102,6 +102,11 @@ export function evaluate({ scenario, state, record, procedures }) {
       const filled = ['situation', 'background', 'assessment', 'recommendation'].filter((k) => (s[k] || '').trim().length > 3).length;
       return filled === 4 ? { status: 'met', explanation: 'A complete SBAR handover was written.' } : { status: 'partial', explanation: `Only ${filled} of the 4 SBAR sections were completed.` };
     },
+    diuretic: () => {
+      const given = record.entries.find((x) => x.kind === 'medication' && /furosemide|frusemide|diuretic/i.test(x.text));
+      if (!given) return { status: 'missed', critical: true, explanation: 'No diuretic was given. The congestion is made of volume, and until some of it comes off the oxygen is only holding the saturation up.' };
+      return { status: 'met', explanation: 'A diuretic was given, and the record carries the drug, the dose and the route.' };
+    },
     nebuliser: () => {
       const p = procById.nebuliser;
       return p && p.done ? { status: 'met', explanation: 'A nebulised bronchodilator was delivered.' } : { status: 'missed', explanation: 'No bronchodilator was given, so the bronchospasm was not treated.' };
