@@ -1805,7 +1805,7 @@ export const SCENARIOS = [
     department: 'medical-ward',
     problem: 'stroke',
     escalationLabel: 'Escalate to the stroke team',
-    photo: 'room:nawal',
+    photo: 'room:stroke',
     photoCredit: 'Generated for this case (image model, no real patient), 23 Dec 2026',
     title: 'The arm that stopped working: a stroke on the ward',
     wording: {
