@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=57';
+import { defaultVent, ventDerived } from './vent.js?v=58';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -106,6 +106,12 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     ufRemoved: 0,
     // Transient desaturation from a suction pass taken without pre-oxygenation.
     hypoxiaPenalty: 0,
+    // Pulmonary oedema (0..1). A case declares `oedemaRisk` in its profile and
+    // the fluid that is over its dry weight becomes congestion: the alveoli fill,
+    // the shunt rises and the lung stiffens. Only a case that declares it sees it.
+    oedemaRisk: profile.oedemaRisk ?? false,
+    oedema: 0,
+    complianceBase: profile.compliance ?? 1.0,
     shunt: profile.shunt ?? 0.03,
     shuntBase: profile.shunt ?? 0.03,
     fio2: profile.fio2 ?? 0.21,
@@ -185,6 +191,10 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
   p.warmup = true;
   for (let i = 0; i < 600; i += 1) step(state, 1);
   p.warmup = false;
+  // The congestion a case opens with is the congestion its own volume implies:
+  // without this the oedema starts at nothing and builds over the first minutes,
+  // which is the transient this warm-up exists to remove.
+  if (p.oedemaRisk) p.oedema = clamp((p.vol - 1.03) / 0.12, 0, 1);
   p.t = 0;
   p.log = [];
   state.tickCount = 0;
@@ -432,6 +442,23 @@ export function step(state, dt) {
     p.airwayResistance = clamp(p.baseResistance * (1 + 0.9 * p.secretions), 0.5, 4);
     if (!p.warmup) p.shunt = clamp(p.shunt + 0.3 * p.secretions, 0.01, 0.6);
   }
+  // ---- Pulmonary oedema ------------------------------------------------------
+  // Left-sided failure is a pressure problem before it is a gas problem: the
+  // fluid a patient is carrying over their dry weight backs up into the lung,
+  // the shunt climbs and the lung stiffens. Sitting upright takes some of it off
+  // the bases, lying flat puts it back, and a diuretic removes the volume the
+  // pressure is made of. Case-level and default off: a case declares
+  // `oedemaRisk` and nothing else in the simulation can see this code.
+  if (!p.warmup && p.oedemaRisk) {
+    const overload = clamp((p.vol - 1.03) / 0.12, 0, 1);
+    p.oedema = clamp((p.oedema ?? 0) + (overload - (p.oedema ?? 0)) * clamp(0.02 * dt, 0, 1), 0, 1);
+    const upright = p.flags && p.flags.posture === 'upright' ? 0.65 : 1;
+    const flat = p.flags && p.flags.posture === 'supine' ? 1.15 : 1;
+    const congestion = clamp((p.oedema ?? 0) * upright * flat, 0, 1);
+    p.shunt = clamp((p.shuntBase ?? 0.04) + 0.30 * congestion, 0.01, 0.5);
+    p.compliance = clamp((p.complianceBase ?? 1) * (1 - 0.45 * congestion), 0.25, 1.4);
+  }
+
   // ---- Untreated pain after surgery ----------------------------------------
   // Shallow breathing from unrelieved pain lets the bases collapse: the shunt
   // creeps up while the pain is high and recovers when it is treated. This is
@@ -677,9 +704,11 @@ export function applyIntervention(state, action) {
     case 'position': {
       if (action.position === 'upright') {
         p.compliance = clamp(p.compliance + 0.06, 0.4, 1.4);
+        p.flags.posture = 'upright';
         out.message = 'Patient sat upright; work of breathing reduced.';
       } else if (action.position === 'supine') {
         p.compliance = clamp(p.compliance - 0.03, 0.4, 1.4);
+        p.flags.posture = 'supine';
         out.message = 'Patient laid supine.';
       }
       logEvent(state, 'trainee', 'intervention', out.message);
