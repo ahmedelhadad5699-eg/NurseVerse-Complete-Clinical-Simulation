@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=49';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=49';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=49';
-import { examine, siteById } from './findings.js?v=49';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=49';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=49';
-import { evaluate } from './evaluate.js?v=49';
-import { ClinicalAudio } from './audio.js?v=49';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=49';
-import { PHOTOS } from './photos.js?v=49';
-import { loadRoom, isRoom } from './rooms.js?v=49';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=49';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=49';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=49';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=49';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=49';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=49';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=49';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=49';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=50';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=50';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=50';
+import { examine, siteById } from './findings.js?v=50';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=50';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=50';
+import { evaluate } from './evaluate.js?v=50';
+import { ClinicalAudio } from './audio.js?v=50';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=50';
+import { PHOTOS } from './photos.js?v=50';
+import { loadRoom, isRoom } from './rooms.js?v=50';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=50';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=50';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=50';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=50';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=50';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=50';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=50';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=50';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -187,6 +187,7 @@ function renderSim() {
         <button class="icon-btn fs-btn" data-act="fullscreen" aria-label="${isFullscreen() ? 'Leave fullscreen' : 'Fullscreen'}">${isFullscreen() ? '&#10539;' : '&#9974;'}</button>
       </div>
     </header>
+    <div id="toast-host"></div>
     <main class="screen" id="screen-body">
       <section class="tabpane" data-pane="patient"></section>
       <section class="tabpane" data-pane="monitor"></section>
@@ -199,8 +200,7 @@ function renderSim() {
       <button data-act="tab" data-tab="procedures">Care</button>
       <button data-act="tab" data-tab="chart">Record</button>
     </nav>
-    <div id="modal-host"></div>
-    <div id="toast-host"></div>`;
+    <div id="modal-host"></div>`;
 
   renderPatientPane();
   renderMonitorPane();
