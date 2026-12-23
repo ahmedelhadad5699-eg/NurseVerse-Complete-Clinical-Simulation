@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=79';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=79';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=79';
-import { examine, siteById } from './findings.js?v=79';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=79';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=79';
-import { evaluate } from './evaluate.js?v=79';
-import { ClinicalAudio } from './audio.js?v=79';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=79';
-import { PHOTOS } from './photos.js?v=79';
-import { loadRoom, isRoom } from './rooms.js?v=79';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=79';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=79';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=79';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=79';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=79';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=79';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=79';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=79';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=80';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=80';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=80';
+import { examine, siteById } from './findings.js?v=80';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=80';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=80';
+import { evaluate } from './evaluate.js?v=80';
+import { ClinicalAudio } from './audio.js?v=80';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=80';
+import { PHOTOS } from './photos.js?v=80';
+import { loadRoom, isRoom } from './rooms.js?v=80';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=80';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=80';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=80';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=80';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=80';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=80';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=80';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=80';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -1470,6 +1470,10 @@ document.addEventListener('click', (ev) => {
     renderCarePane();
   } else if (act === 'cool-burn') {
     const p = app.engine.p;
+    // Cooling earns its place on the monitor as well as in the record: it takes
+    // the heat and the pain down, which is why it is done.
+    p.painScore = Math.max(0, (p.painScore ?? 0) - 2);
+    p.temp = Math.max(35, p.temp - 0.2);
     app.record.recordIntervention(p.t, 'Burn cooled with cool running water for twenty minutes, then covered with cling film. He was kept warm everywhere else while it was done.');
     toast($('#toast-host'), 'Burn cooled', 'ok');
     renderCarePane();
@@ -1491,6 +1495,10 @@ document.addEventListener('click', (ev) => {
     renderCarePane();
   } else if (act === 'ice-burn') {
     const p = app.engine.p;
+    // The harm is physiological, so it shows: ice constricts the skin and drops
+    // the body temperature, and on a big burn that is a real injury.
+    p.svr = Math.min(1.6, p.svr + 0.06);
+    p.temp = Math.max(34.5, p.temp - 0.5);
     app.record.recordIntervention(p.t, 'Ice applied to the burn to cool it.');
     toast($('#toast-host'), 'Ice applied to the burn', 'bad');
     renderCarePane();
@@ -1501,6 +1509,9 @@ document.addEventListener('click', (ev) => {
     renderCarePane();
   } else if (act === 'quiet-room') {
     const p = app.engine.p;
+    // Less handling is less sympathetic drive: the pressure comes down a little,
+    // which is the point of doing it.
+    p.svr = Math.max(0.5, p.svr - 0.03);
     app.record.recordIntervention(p.t, 'Moved to a quiet side room with the lights low and handling kept to a minimum. Observations are being done in one go rather than repeatedly.');
     toast($('#toast-host'), 'Quiet room, minimal handling', 'ok');
     renderCarePane();
@@ -1525,6 +1536,9 @@ document.addEventListener('click', (ev) => {
     renderCarePane();
   } else if (act === 'oral-fluid') {
     const p = app.engine.p;
+    // Oral fluid works over hours, not in a bolus: the engine drips it in while
+    // the case runs rather than pretending 5 mL by syringe is a fluid challenge.
+    p.flags.oralFluid = true;
     app.record.recordIntervention(p.t, 'Oral rehydration solution started: 5 mL by syringe every two minutes, with his mother giving it, and the amount written down.');
     toast($('#toast-host'), 'Oral rehydration started', 'ok');
     renderCarePane();
