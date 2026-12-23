@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=56';
+import { defaultVent, ventDerived } from './vent.js?v=57';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -250,6 +250,12 @@ export function recompute(state) {
   const opioidForSedation = clamp(p.opioidDrive ?? 0, 0, 0.9);
   if (opioidForSedation > 0) cTarget = Math.min(cTarget, 1 - 0.62 * opioidForSedation);
   p.consciousness = p.consciousness + (cTarget - p.consciousness) * 0.06;
+  // Carbon dioxide narcosis, for the one case built around it: once the CO2 is
+  // high the drowsiness deepens whatever the saturation says.
+  if (!p.warmup && state.scenarioId === 'er-copd') {
+    const narcosis = clamp(((p.paco2 ?? 56) - 68) / 30, 0, 0.5);
+    if (narcosis > 0) p.consciousness = Math.min(p.consciousness, 1 - narcosis);
+  }
 
   // Urine output falls with renal hypoperfusion.
   const renal = clamp((h.map - 50) / 30, 0, 1) * clamp(h.co / 4.0, 0, 1);
@@ -437,6 +443,20 @@ export function step(state, dt) {
     if (pain >= 6) p.atelectasis = clamp((p.atelectasis ?? 0) + 0.00022 * dt, 0, 0.18);
     else if (pain <= 5) p.atelectasis = clamp((p.atelectasis ?? 0) - 0.0003 * dt, 0, 0.18);
     p.shunt = clamp(p.shuntBase * (1 + 0.55 * p.infection) + (p.atelectasis ?? 0), 0, 0.55);
+  }
+
+  // ---- COPD: the oxygen that removes the drive -------------------------------
+  // The COPD case is titled after the thing that makes it dangerous: oxygen in a
+  // patient who retains carbon dioxide removes his hypoxic drive and the CO2
+  // climbs while the saturation looks better than it ever has. Without this the
+  // case taught a target range but never showed why the top of it matters.
+  if (!p.warmup && state.scenarioId === 'er-copd') {
+    // The mechanism is the drive, not the number: high-flow oxygen takes away
+    // the hypoxic drive, the breathing slows, and the CO2 climbs on its own
+    // through the ordinary gas-exchange model. Turn the oxygen back down and the
+    // drive returns.
+    const highFlow = (p.fio2 ?? 0.21) >= 0.35;
+    p.respDriveExtra = highFlow ? -11 : 0;
   }
 
   // ---- Untreated bronchospasm ----------------------------------------------
