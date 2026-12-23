@@ -11,7 +11,7 @@
  * fibrillation, asystole, and PEA (organised rhythm with no output).
  */
 
-import { clamp, mulberry32 } from './engine.js?v=49';
+import { clamp, mulberry32 } from './engine.js?v=59';
 
 export const SAMPLE_RATE = 250;
 export const STRIP_SECONDS = 6;
@@ -151,11 +151,19 @@ export class EcgGenerator {
       mv += g.p * 0.22 * (f < 0.5 ? f * 2 - 0.5 : 1.5 - f * 2);
     }
 
+    // Ischaemia shows on the trace: the ST segment is depressed in the leads that
+    // look at the affected muscle and slightly raised in aVR, in proportion to
+    // the engine's ischaemia state. Nothing here sets it by hand.
+    const ischaemia = clamp(p.ischaemia ?? 0, 0, 1);
+    const stLead = lead === 'aVR' ? 0.45 : (lead === 'II' || lead === 'III' || lead === 'aVF' || lead === 'V3' || lead === 'V4' || lead === 'V5' || lead === 'V6' ? -1 : -0.35);
+    const stShift = ischaemia * 0.30 * stLead;
     for (const b of this.beats) {
       const tau = t - b.t;
       if (tau < -0.35 || tau > 0.55) continue;
       if (b.pWave) mv += pShape(tau + 0.16, g.p);
       mv += qrsShape(tau, b.wide) * g.qrs;
+      // The plateau between the J point and the T wave.
+      if (tau > 0.045 && tau < 0.17) mv += stShift;
       mv += tShape(tau, g.t) * (b.wide ? -0.6 : 1);
     }
 
