@@ -195,6 +195,11 @@ export const FORMULARY = [
       p.compliance = clamp(p.compliance + 0.22 * f, 0.15, 1.2);
       p.airwayResistance = clamp((p.airwayResistance ?? 1) * (1 - 0.25 * f), 0.4, 3);
       p.hr = clamp(p.hr + 8 * f, 40, 190);
+      // Treating the bronchospasm stops the exhaustion clock in the engine: a
+      // patient who has had a bronchodilator is not the one who tires untreated.
+      p.flags.bronchodilatorGiven = true;
+      p.flags.fatigue = false;
+      p.flags.silentChest = false;
       return {
         message: `Salbutamol ${dose} mg nebulised. The airways are opening: compliance is up and resistance down, with a small rise in heart rate.`,
         record: `Salbutamol ${dose} mg nebulised.`,
