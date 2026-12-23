@@ -27,6 +27,8 @@ export const ROOM_KEYS = [
   'carehome',
   'frontroom',
   'stroke',
+  'wound',
+  'bleed',
 ];
 
 const cache = new Map();
