@@ -26,6 +26,7 @@ export const ROOM_KEYS = [
   'gym',
   'carehome',
   'frontroom',
+  'stroke',
 ];
 
 const cache = new Map();
