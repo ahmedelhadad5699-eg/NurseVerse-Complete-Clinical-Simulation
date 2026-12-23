@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=70';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=70';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=70';
-import { examine, siteById } from './findings.js?v=70';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=70';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=70';
-import { evaluate } from './evaluate.js?v=70';
-import { ClinicalAudio } from './audio.js?v=70';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=70';
-import { PHOTOS } from './photos.js?v=70';
-import { loadRoom, isRoom } from './rooms.js?v=70';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=70';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=70';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=70';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=70';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=70';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=70';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=70';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=70';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=71';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=71';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=71';
+import { examine, siteById } from './findings.js?v=71';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=71';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=71';
+import { evaluate } from './evaluate.js?v=71';
+import { ClinicalAudio } from './audio.js?v=71';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=71';
+import { PHOTOS } from './photos.js?v=71';
+import { loadRoom, isRoom } from './rooms.js?v=71';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=71';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=71';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=71';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=71';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=71';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=71';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=71';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=71';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -625,6 +625,9 @@ function renderCarePane() {
     ${(app.scenario.expected || []).some((e) => e.id === 'symptoms') ? '<button class="btn btn-line" data-act="ask-symptoms">Ask him whether he is dizzy</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'bleed-volume') ? '<button class="btn btn-line" data-act="drain-check">Look at the wound and measure the drain</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'feeding') ? '<button class="btn btn-line" data-act="feed-check">Watch a feed and weigh him</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'weight') ? '<button class="btn btn-line" data-act="weigh-child">Weigh him</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'fluid-weight') ? `<button class="btn btn-line" data-act="weight-bolus">Give ${Math.round(20 * (app.scenario.patient.weightKg || 12))} mL (20 mL/kg) of crystalloid</button>` : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'oral-rehydration') ? '<button class="btn btn-line" data-act="oral-fluid">Give oral rehydration solution in small sips</button>' : ''}
     ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>' : ''}
     ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
@@ -1440,6 +1443,25 @@ document.addEventListener('click', (ev) => {
     const confused = (p.consciousness ?? 1) < 0.9;
     app.record.recordAssessment(p.t, 'Delirium and falls', `4AT screen: ${confused ? '7/12 - attention and orientation impaired, likely delirium' : '1/12 - alert and orientated'}. Falls risk: ${confused ? 'high - needs a bed at the lowest height, the call bell in reach and one-to-one supervision' : 'standard precautions'}.`);
     toast($('#toast-host'), 'Delirium and falls screen recorded', 'ok');
+    renderCarePane();
+  } else if (act === 'weigh-child') {
+    const p = app.engine.p;
+    const w = app.scenario.patient.weightKg || 12;
+    const before = app.scenario.weightLastWeek || Math.round(w * 1.05 * 10) / 10;
+    const loss = Math.round(((before - w) / before) * 100);
+    app.record.recordAssessment(p.t, 'Weight', `Weighed ${w} kg against ${before} kg last week: ${loss} per cent lost, which is the dehydration measured rather than estimated.`);
+    toast($('#toast-host'), `${w} kg, ${loss}% down on last week`, 'ok');
+    renderCarePane();
+  } else if (act === 'oral-fluid') {
+    const p = app.engine.p;
+    app.record.recordIntervention(p.t, 'Oral rehydration solution started: 5 mL by syringe every two minutes, with his mother giving it, and the amount written down.');
+    toast($('#toast-host'), 'Oral rehydration started', 'ok');
+    renderCarePane();
+  } else if (act === 'weight-bolus') {
+    const p = app.engine.p;
+    const ml = Math.round(20 * (app.scenario.patient.weightKg || 12));
+    app.record.recordIntervention(p.t, `Infused ${ml} mL of crystalloid (20 mL/kg) over fifteen minutes.`);
+    toast($('#toast-host'), `${ml} mL bolus given`, 'ok');
     renderCarePane();
   } else if (act === 'feed-check') {
     const p = app.engine.p;
