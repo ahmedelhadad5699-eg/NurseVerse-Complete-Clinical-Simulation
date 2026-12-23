@@ -1761,6 +1761,10 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // Measured with nothing done: she holds 162/117 with the pressure up and
     // nothing else moving - the danger is the seizure, not the circulation.
     'obgyn-postnatal': { minSbp: 120, maxHr: 110, minSpo2: 94, minConsc: 0.9, why: 'a postnatal woman with severe pre-eclampsia keeps her pressure for ten minutes: the risk is a seizure, which is scored by its own criteria' },
+    // Measured with nothing done: he holds 125/89 at 117 while the fluid he is
+    // losing through the burn is not replaced - the collapse is later than ten
+    // minutes, which is why the fluid is the scored criterion.
+    'er-burns': { minSbp: 100, maxHr: 135, minSpo2: 92, minConsc: 0.85, why: 'a burn loses plasma over hours, not seconds: in ten minutes he is tachycardic and thirsty but not yet shocked' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2138,6 +2142,9 @@ const ACTION_BACKED = {
   'urine-protein': 'Test her urine for protein',
   magnesium: 'Magnesium sulphate through the medication panel',
   'minimise-stimulation': 'Move her to a quiet side room',
+  'burn-area': 'Estimate the burn area and write it down',
+  'cool-burn': 'Cool the burn with running water',
+  'fluid-burn': 'Start the Parkland fluid',
 };
 
 test('every criterion a case scores is something a student can do, not only write', () => {
@@ -2240,4 +2247,23 @@ test('the fetal heart is a reading, it deteriorates, and it recovers when the ut
   // No other case carries a fetal heart at all.
   const other = createState({ ...scenarioById('er-sepsis-pneumonia').patient.profile }, 20261222, 'er-sepsis-pneumonia');
   assert.equal(other.v.fetalHr, null, 'only a labour case has a fetal heart');
+});
+
+test('ice on a burn is a patient safety finding, and the Parkland volume is scored', () => {
+  const sc = scenarioById('er-burns');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const iced = new ClinicalRecord(sc);
+  iced.recordIntervention(60, 'Ice applied to the burn to cool it.');
+  const rIced = evaluate({ scenario: sc, state: s, record: iced, procedures: [] });
+  assert.ok(rIced.safety.find((x) => x.id === 'ice-on-burn'), 'ice must be a safety finding');
+
+  const right = new ClinicalRecord(sc);
+  right.recordIntervention(60, "Hartmann's started at 4320 mL for the first eight hours (Parkland).");
+  const rRight = evaluate({ scenario: sc, state: s, record: right, procedures: [] });
+  assert.equal(rRight.items.find((i) => i.id === 'fluid-burn').status, 'met');
+
+  const small = new ClinicalRecord(sc);
+  small.recordIntervention(60, 'Infused 500 mL crystalloid.');
+  const rSmall = evaluate({ scenario: sc, state: s, record: small, procedures: [] });
+  assert.equal(rSmall.items.find((i) => i.id === 'fluid-burn').status, 'partial');
 });
