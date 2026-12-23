@@ -16,7 +16,7 @@
  * updatePatientScene() mutates only transforms and opacities per frame.
  */
 
-import { clamp } from './engine.js?v=76';
+import { clamp } from './engine.js?v=77';
 
 /* ------------------------------------------------------------------ model */
 
