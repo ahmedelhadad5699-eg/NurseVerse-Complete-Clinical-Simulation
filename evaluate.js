@@ -53,10 +53,15 @@ export function evaluate({ scenario, state, record, procedures }) {
     },
     oxygen: () => {
       if (!firstOxygen) return { status: 'missed', explanation: 'No oxygen was started despite hypoxaemia.' };
+      // The target belongs to the case: the asthma case asks for 93-95, so a
+      // student who reaches 93 has hit it. A shared 94 threshold marked that as
+      // a critical miss against the case's own stated target.
+      const target = (scenario.oxygenTarget && scenario.oxygenTarget.min) ?? 94;
+      const targetText = scenario.oxygenTarget ? `${scenario.oxygenTarget.min}-${scenario.oxygenTarget.max}%` : '94-98%';
       const finalSpo2 = state.v.spo2;
-      return finalSpo2 >= 94
-        ? { status: 'met', explanation: `Oxygen was started and the saturation recovered to ${finalSpo2}%.` }
-        : { status: 'partial', explanation: `Oxygen was started but the saturation stayed at ${finalSpo2}%, below the 94-98% target for this patient.` };
+      return finalSpo2 >= target
+        ? { status: 'met', explanation: `Oxygen was started and the saturation recovered to ${finalSpo2}%, inside the ${targetText} target for this patient.` }
+        : { status: 'partial', explanation: `Oxygen was started but the saturation stayed at ${finalSpo2}%, below the ${targetText} target for this patient.` };
     },
     'iv-access': () => {
       const p = procById['iv-cannulation'];
