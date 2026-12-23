@@ -568,6 +568,34 @@ export function evaluate({ scenario, state, record, procedures }) {
         ? { status: 'met', explanation: 'The feed was watched and the weight was put against the birth weight, which is how a newborn who is not feeding is measured rather than described.' }
         : { status: 'missed', explanation: 'The feeding was never assessed and the weight was never compared with the birth weight. In a newborn that is the observation that decides how unwell he is.' };
     },
+    weight: () => {
+      // In a child the weight is the dose. Without it the fluid is a guess, and
+      // a guess in a 12 kg toddler is the difference between 240 mL and a litre.
+      const hit = record.entries.find((x) => x.source === 'trainee' && /\b\d{1,2}(\.\d)?\s?kg\b/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The weight is recorded, which is what every fluid and drug dose in a child is calculated from.' }
+        : { status: 'missed', explanation: 'The child was never weighed. In paediatrics the weight is the dose, and a fluid bolus without it is a guess.' };
+    },
+    'fluid-weight': () => {
+      // 20 mL/kg is the bolus. A 12 kg child needs 240 mL, not the adult 500.
+      const weight = (scenario.patient && scenario.patient.weightKg) || 12;
+      const target = 20 * weight;
+      const fluidEntries = record.entries.filter((x) => x.source === 'trainee' && /infus|bolus|crystalloid|sodium chloride|hartmann|saline/i.test(x.text) && /(\d{2,4})\s?mL/i.test(x.text));
+      if (!fluidEntries.length) return { status: 'missed', explanation: `No fluid was given. A child this dehydrated needs ${Math.round(target)} mL (20 mL/kg), which is the bolus for his weight.` };
+      const given = Math.max(...fluidEntries.map((e) => Number((e.text.match(/(\d{2,4})\s?mL/i) || [0, 0])[1])));
+      if (given >= target * 0.8 && given <= target * 1.3) {
+        return { status: 'met', explanation: `The bolus was ${given} mL, which is 20 mL/kg for ${weight} kg - the right volume for this child.` };
+      }
+      return { status: 'partial', explanation: `The bolus was ${given} mL. For ${weight} kg the bolus is ${Math.round(target)} mL: ${given < target ? 'that is under-resuscitating him' : 'that is more fluid than a child this size should be given at once'}.` };
+    },
+    'oral-rehydration': () => {
+      // Once he is not shocked the fluid goes in by mouth: a child who can drink
+      // should drink, and an intravenous line is for the child who cannot.
+      const hit = record.entries.find((x) => x.source === 'trainee' && /oral rehydration|ORS|oral fluid|small frequent (drinks|sips)|syringed (him )?(drinks|fluid)/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'Oral rehydration was started, which is the right route once the circulation is safe.' }
+        : { status: 'missed', explanation: 'No oral rehydration was started. Once the bolus has him safe, the fluid he needs is by mouth, in small frequent amounts.' };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
       return entry
@@ -624,6 +652,21 @@ export function evaluate({ scenario, state, record, procedures }) {
       explanation: firstOxygen === null ? 'The saturation fell below 92% and no oxygen was ever applied.' : `The saturation fell below 92% and oxygen was started ${Math.round(firstOxygen - hypoxiaEntry.simTime)} s later.`,
       reference: 'BTS guideline for oxygen use in adults in healthcare settings (2017).',
     });
+  }
+  // An adult fluid bolus in a small child is the same mistake as an adult dose
+  // of anything else: the number that is right for a 70 kg man can flood a
+  // 12 kg toddler.
+  const childWeight = scenario.patient && scenario.patient.age !== undefined && scenario.patient.age <= 16 ? scenario.patient.weightKg : null;
+  if (childWeight) {
+    const bigBolus = record.entries.find((x) => x.source === 'trainee' && /(\d{3,4})\s?mL/i.test(x.text) && Number((x.text.match(/(\d{3,4})\s?mL/i) || [0, 0])[1]) > 30 * childWeight && /infus|bolus|crystalloid|saline|hartmann/i.test(x.text));
+    if (bigBolus) {
+      safety.push({
+        id: 'adult-bolus-in-child',
+        label: 'An adult fluid bolus given to a child',
+        explanation: `A ${childWeight} kg child was given more than ${Math.round(30 * childWeight)} mL at once. The bolus for this child is 20 mL/kg, and an adult volume can flood a small circulation and a small pair of lungs.`,
+        reference: 'NICE NG29 - intravenous fluid therapy in children: 20 mL/kg boluses, reassess after each.',
+      });
+    }
   }
   // Oral carbohydrate in a patient who cannot swallow safely is the classic way
   // to turn a hypoglycaemia into an aspiration.
