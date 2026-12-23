@@ -1758,6 +1758,9 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // heart stays above 160 with decelerations - the danger is in the uterus and
     // the placenta, not in her circulation.
     'obgyn-labour': { minSbp: 100, maxHr: 120, minSpo2: 94, minConsc: 0.9, why: 'a labouring woman stays haemodynamically stable: the fetal heart is what is deteriorating, and that is scored by its own test' },
+    // Measured with nothing done: she holds 162/117 with the pressure up and
+    // nothing else moving - the danger is the seizure, not the circulation.
+    'obgyn-postnatal': { minSbp: 120, maxHr: 110, minSpo2: 94, minConsc: 0.9, why: 'a postnatal woman with severe pre-eclampsia keeps her pressure for ten minutes: the risk is a seizure, which is scored by its own criteria' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2131,6 +2134,10 @@ const ACTION_BACKED = {
   'fetal-heart': 'Listen to the fetal heart with the Doppler',
   'left-lateral': 'Turn her onto her left side',
   'stop-oxytocin': 'Stop the oxytocin',
+  'bp-reading': 'the BP cuff on the patient',
+  'urine-protein': 'Test her urine for protein',
+  magnesium: 'Magnesium sulphate through the medication panel',
+  'minimise-stimulation': 'Move her to a quiet side room',
 };
 
 test('every criterion a case scores is something a student can do, not only write', () => {
