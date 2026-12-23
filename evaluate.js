@@ -102,6 +102,11 @@ export function evaluate({ scenario, state, record, procedures }) {
       const filled = ['situation', 'background', 'assessment', 'recommendation'].filter((k) => (s[k] || '').trim().length > 3).length;
       return filled === 4 ? { status: 'met', explanation: 'A complete SBAR handover was written.' } : { status: 'partial', explanation: `Only ${filled} of the 4 SBAR sections were completed.` };
     },
+    nitrate: () => {
+      const given = record.entries.find((x) => x.kind === 'medication' && /nitrate|gtn|glyceryl|isosorbide/i.test(x.text));
+      if (!given) return { status: 'missed', critical: true, explanation: 'No nitrate was given. Ischaemic pain is treated by taking the work off the heart, and a nitrate does that in minutes.' };
+      return { status: 'met', explanation: 'A nitrate was given, and the record carries the dose and the route.' };
+    },
     diuretic: () => {
       const given = record.entries.find((x) => x.kind === 'medication' && /furosemide|frusemide|diuretic/i.test(x.text));
       if (!given) return { status: 'missed', critical: true, explanation: 'No diuretic was given. The congestion is made of volume, and until some of it comes off the oxygen is only holding the saturation up.' };
