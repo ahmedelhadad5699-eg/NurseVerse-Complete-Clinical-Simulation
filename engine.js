@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=73';
+import { defaultVent, ventDerived } from './vent.js?v=74';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -166,6 +166,7 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // The adult consciousness scale does not describe a neonate: tone and
     // responsiveness are charted, not scored out of one.
     adultNeuro: profile.adultNeuro ?? true,
+    fetalBase: profile.fetalBase,
     // A case can declare fixed laboratory values (a suppressed marrow, a known
     // potassium) that the physiology model cannot derive.
     labOverrides: profile.labOverrides,
@@ -206,6 +207,9 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
   // conscious level starting at 15 and dropping on the first tick after the
   // student has already read the screen.
   if (p.neuroCeilingBase !== undefined) p.neuroCeiling = p.neuroCeilingBase;
+  // A case that carries a fetal heart opens with it already beating: the student
+  // should hear a number the first time they listen, not a blank.
+  if (p.fetalBase !== undefined) p.fetalHr = p.fetalBase;
   p.warmup = true;
   for (let i = 0; i < 600; i += 1) step(state, 1);
   p.warmup = false;
@@ -298,6 +302,9 @@ export function recompute(state) {
 
   state.v = {
     hr: Math.round(clamp(p.hr + noise(1.2), 20, 220)),
+    // The fetal heart, only for a case that carries one. It is a reading the
+    // student has to take, so it lives on the state and not in the handover.
+    fetalHr: p.fetalHr === undefined ? null : Math.round(clamp(p.fetalHr, 60, 220)),
     sbp: Math.round(clamp(h.sbp + noise(1.5), 30, 260)),
     dbp: Math.round(clamp(h.dbp + noise(1.2), 10, 150)),
     map: Math.round(clamp(h.map + noise(1.2), 15, 180)),
@@ -537,6 +544,25 @@ export function step(state, dt) {
     // drive returns.
     const highFlow = (p.fio2 ?? 0.21) >= 0.35;
     p.respDriveExtra = highFlow ? -11 : 0;
+  }
+
+  // ---- Labour: the fetal heart ---------------------------------------------
+  // The fetal heart is not a number in the handover: it is something the student
+  // has to listen to, and it answers what they do. It starts tachycardic in this
+  // case and settles when the uterus is rested, the mother is off her back and
+  // she has oxygen. Keyed to the case id, so no other case carries a fetal heart.
+  if (!p.warmup && state.scenarioId === 'obgyn-labour') {
+    const base = p.fetalBase ?? 172;
+    let target = base;
+    if (p.flags.oxytocinStopped) target -= 10;
+    if (p.flags.leftLateral) target -= 6;
+    if ((p.fio2 ?? 0.21) > 0.28) target -= 4;
+    // Decelerations while the uterus is still being stimulated: the contraction
+    // cuts the blood supply to a placenta that is already struggling.
+    const contracting = p.flags.oxytocinStopped ? 0 : 1;
+    const decel = contracting ? Math.max(0, Math.sin(p.t / 7) * 18) : 0;
+    p.fetalHrTarget = clamp(target - decel, 90, 200);
+    p.fetalHr = p.fetalHr === undefined ? p.fetalHrTarget : p.fetalHr + (p.fetalHrTarget - p.fetalHr) * clamp(dt / 6, 0, 1);
   }
 
   // ---- The cold newborn ------------------------------------------------------
