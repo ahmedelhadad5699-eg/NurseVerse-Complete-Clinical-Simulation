@@ -373,7 +373,10 @@ export function evaluate({ scenario, state, record, procedures }) {
         : { status: 'met', explanation: 'He was not sat up, so the compression on the puncture stayed where it was.' };
     },
     'recognise-reaction': () => {
-      const entry = record.entries.find((x) => /anaphyla|tingl|lips|throat|rash|urticar|wheez|swell|flush/i.test(x.text));
+      // The case's own narration says "her lips are tingling and her throat is
+      // tight". Reading that back as the student's recognition paid them for
+      // the narrator's words, so the reaction has to be theirs.
+      const entry = record.entries.find((x) => x.source !== 'system' && /anaphyla|tingl|lips|throat|rash|urticar|wheez|swell|flush/i.test(x.text));
       return entry
         ? { status: 'met', explanation: 'The reaction was recognised and written down, which is what makes the next three actions happen in the right order.' }
         : { status: 'missed', explanation: 'The reaction was never recognised. Tingling lips, a tight throat, a flush and a wheeze during an infusion is anaphylaxis, and every minute without adrenaline makes the airway worse.' };
