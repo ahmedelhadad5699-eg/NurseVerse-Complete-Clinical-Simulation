@@ -6,25 +6,25 @@
  * contains no clinical rules of its own.
  */
 
-import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=68';
-import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=68';
-import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=68';
-import { examine, siteById } from './findings.js?v=68';
-import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=68';
-import { ClinicalRecord, formatSimTime } from './docs.js?v=68';
-import { evaluate } from './evaluate.js?v=68';
-import { ClinicalAudio } from './audio.js?v=68';
-import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=68';
-import { PHOTOS } from './photos.js?v=68';
-import { loadRoom, isRoom } from './rooms.js?v=68';
-import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=68';
-import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=68';
-import { PROCEDURE_RECORDS } from './procedure-records.js?v=68';
-import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=68';
-import { labPanel, panelSummary, criticalResults } from './labs.js?v=68';
-import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=68';
-import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=68';
-import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=68';
+import { createState, step, applyIntervention, logEvent, advance } from './engine.js?v=69';
+import { EcgGenerator, rhythmMetrics, qrsWidth, caliperMs, LEADS } from './ecg.js?v=69';
+import { SCENARIOS, DEPARTMENTS, scenarioById, departmentById } from './patient.js?v=69';
+import { examine, siteById } from './findings.js?v=69';
+import { PROCEDURES, SUPPLY_TRAY, startProcedure, applyProcedureAction, currentStep } from './procedures.js?v=69';
+import { ClinicalRecord, formatSimTime } from './docs.js?v=69';
+import { evaluate } from './evaluate.js?v=69';
+import { ClinicalAudio } from './audio.js?v=69';
+import { drawEcg, drawTwelveLead, drawVentTraces, bodyMapHtml, vitalsHtml, toast } from './ui.js?v=69';
+import { PHOTOS } from './photos.js?v=69';
+import { loadRoom, isRoom } from './rooms.js?v=69';
+import { VENT_MODES, ventAlarms, ventWaveforms, defaultVent } from './vent.js?v=69';
+import { BEDSIDE_EFFECTS, hasEquipment, missingEquipment, applyBedsideEffect } from './effects.js?v=69';
+import { PROCEDURE_RECORDS } from './procedure-records.js?v=69';
+import { FORMULARY, drugById, checkFiveRights, administer, isIndicated } from './meds.js?v=69';
+import { labPanel, panelSummary, criticalResults } from './labs.js?v=69';
+import { renderBedside, updateBedside, zoneFromPoint, auscultateAt, PHOTO_URL } from './bedside.js?v=69';
+import { enterFullscreen, exitFullscreen, isFullscreen, canFullscreen, watchFullscreen } from './fullscreen.js?v=69';
+import { SUPPLY_CATEGORIES, supplyById, ALL_SUPPLIES } from './supplies.js?v=69';
 
 const TICK_MS = 200;
 const SIM_DT = 0.25;
@@ -623,6 +623,7 @@ function renderCarePane() {
     ${(app.scenario.expected || []).some((e) => e.id === 'last-well') ? '<button class="btn btn-line" data-act="last-well">Establish when he was last known well</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'falls') ? '<button class="btn btn-line" data-act="falls-screen">Screen for delirium and falls risk (4AT)</button>' : ''}
     ${(app.scenario.expected || []).some((e) => e.id === 'symptoms') ? '<button class="btn btn-line" data-act="ask-symptoms">Ask him whether he is dizzy</button>' : ''}
+    ${(app.scenario.expected || []).some((e) => e.id === 'bleed-volume') ? '<button class="btn btn-line" data-act="drain-check">Look at the wound and measure the drain</button>' : ''}
     ${adultCase ? '<button class="btn btn-line" data-act="intervention" data-kind="analgesia">Give analgesia</button>' : ''}
     ${app.engine.p.vent && app.engine.p.vent.on ? '<button class="btn btn-line" data-act="assess-sedation">Assess sedation (RASS)</button><button class="btn btn-line" data-act="check-art-line">Check the arterial line</button>' : ''}
     ${app.scenario.problem === 'cdiff' ? '<button class="btn btn-line" data-act="hand-wash">Wash hands with soap and water</button><button class="btn btn-line" data-act="hand-gel">Use alcohol gel</button>' : ''}
@@ -1438,6 +1439,12 @@ document.addEventListener('click', (ev) => {
     const confused = (p.consciousness ?? 1) < 0.9;
     app.record.recordAssessment(p.t, 'Delirium and falls', `4AT screen: ${confused ? '7/12 - attention and orientation impaired, likely delirium' : '1/12 - alert and orientated'}. Falls risk: ${confused ? 'high - needs a bed at the lowest height, the call bell in reach and one-to-one supervision' : 'standard precautions'}.`);
     toast($('#toast-host'), 'Delirium and falls screen recorded', 'ok');
+    renderCarePane();
+  } else if (act === 'drain-check') {
+    const p = app.engine.p;
+    const vol = app.scenario.drainVolume || 320;
+    app.record.recordAssessment(p.t, 'Wound and drain', `Wound dressing soaked through with blood. Drain has ${vol} mL of blood in the last hour, and it is still running.`);
+    toast($('#toast-host'), `Drain ${vol} mL, dressing soaked`, 'warn');
     renderCarePane();
   } else if (act === 'ask-symptoms') {
     const p = app.engine.p;
