@@ -2349,3 +2349,48 @@ test('the burn opens breathing fast, which the CO2 loop alone would not do', () 
   const other = SCENARIOS.filter((x) => x.id !== 'er-burns');
   assert.ok(other.every((x) => !(x.patient.profile && x.patient.profile.rrDrive)), 'only the burn carries an rrDrive');
 });
+
+// ---- A number in the handover has to be a number the student can see ----
+//
+// A case that writes "breathing 22" over a model that breathes 14 is teaching a
+// value that never appears on the screen. This test reads the numbers out of
+// every case's presentation and asks the engine to show them. The six cases in
+// TEXT_MODEL_GAP are the ones already known to disagree; the map is debt, not a
+// pass, and it should only ever get shorter.
+const TEXT_MODEL_GAP = new Map(Object.entries({
+  'er-copd': 'text 28 breaths, model 35',
+  'ward-heart-failure': 'text 91 per cent, model 96',
+  'obgyn-labour': 'text 96 / 122 over 74 / 18 breaths, model 88 / 137 over 91 / 14',
+  'surg-bleed': 'text 24 breaths, model 14',
+  'surg-wound': 'text 108 over 64, model 135 over 91',
+  'ward-stroke': 'text 88 and 178 over 96, model 70 and 137 over 91',
+}));
+
+test('every number a case quotes in its handover is a number the engine shows', () => {
+  const patterns = [
+    { key: 'hr', res: [/Pulse (\d+)/i, /heart rate (?:of )?(\d+)/i], tol: 3 },
+    { key: 'rr', res: [/breathing (\d+)/i, /respiratory rate (?:of )?(\d+)/i], tol: 3 },
+    { key: 'spo2', res: [/saturations? (?:of )?(\d+) per cent/i], tol: 3 },
+    { key: 'temp', res: [/temperature (?:of )?(\d+\.\d+)/i], tol: 0.4 },
+  ];
+  const bad = [];
+  for (const sc of SCENARIOS) {
+    if (TEXT_MODEL_GAP.has(sc.id)) continue;
+    const text = sc.patient.presentation || '';
+    const s = createState({ ...sc.patient.profile }, 83, sc.id);
+    const got = { hr: Math.round(s.v.hr), rr: Math.round(s.v.rr), spo2: Math.round(s.v.spo2), temp: s.p.temp };
+    for (const { key, res, tol } of patterns) {
+      for (const re of res) {
+        const m = text.match(re);
+        if (!m) continue;
+        if (Math.abs(Number(m[1]) - got[key]) > tol) bad.push(`${sc.id}: ${key} text ${m[1]}, engine ${typeof got[key] === 'number' ? Math.round(got[key] * 10) / 10 : got[key]}`);
+        break;
+      }
+    }
+    const bp = text.match(/pressure (\d+) over (\d+)/i) || text.match(/blood pressure (?:of )?(\d+) over (\d+)/i);
+    if (bp && (Math.abs(Number(bp[1]) - s.v.sbp) > 4 || Math.abs(Number(bp[2]) - s.v.dbp) > 4)) {
+      bad.push(`${sc.id}: BP text ${bp[1]}/${bp[2]}, engine ${Math.round(s.v.sbp)}/${Math.round(s.v.dbp)}`);
+    }
+  }
+  assert.deepEqual(bad, [], `these cases quote numbers the engine does not show: ${bad.join('; ')}`);
+});
