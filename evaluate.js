@@ -548,6 +548,15 @@ export function evaluate({ scenario, state, record, procedures }) {
       }
       return { status: 'met', explanation: 'The blood pressure was left alone, which is right: it is holding open the brain that the clot has not taken yet.' };
     },
+    'bleed-volume': () => {
+      // "A lot of blood" is not a measurement. The drain and the dressing have
+      // to be looked at and the volume written down, because the volume is what
+      // decides whether this is a transfusion problem or a theatre problem.
+      const hit = record.entries.find((x) => x.source === 'trainee' && /\b\d{2,4}\s?(mL|ml|mls)\b/.test(x.text) && /drain|wound|dressing|swab|bed|loss/i.test(x.text));
+      return hit
+        ? { status: 'met', explanation: 'The blood loss was measured and written down, which is what makes the next decision a number rather than an impression.' }
+        : { status: 'missed', explanation: 'The loss was never measured. A drain that is filling and a soaked dressing are the finding, and the volume is what tells the team whether she needs blood or theatre.' };
+    },
     escalation: () => {
       const entry = record.entries.find((x) => /escalat|call(ed|ing)? (the|for|out|an ambulance|999|911|112)\b|bleeped|paged|referred|notified|contacted|informed|on[- ]call|outreach|critical care|\bITU\b|\bHDU\b|\bICU\b|anaesthetist|registrar|intensivist|coordinator|rapid response|\bMET\b|hand over to the team|\b999\b|\b911\b|\b112\b|ambulance|paramedic|emergency services/i.test(x.text));
       return entry
