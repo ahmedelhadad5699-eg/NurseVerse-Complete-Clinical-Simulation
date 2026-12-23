@@ -1,4 +1,4 @@
-import { defaultVent, ventDerived } from './vent.js?v=72';
+import { defaultVent, ventDerived } from './vent.js?v=73';
 /**
  * NurseVerse Complete Clinical Simulation - central physiology engine.
  *
@@ -166,6 +166,9 @@ export function createState(profile, seed = 20261222, scenarioId = null) {
     // The adult consciousness scale does not describe a neonate: tone and
     // responsiveness are charted, not scored out of one.
     adultNeuro: profile.adultNeuro ?? true,
+    // A case can declare fixed laboratory values (a suppressed marrow, a known
+    // potassium) that the physiology model cannot derive.
+    labOverrides: profile.labOverrides,
     rhythm: profile.rhythm ?? 'sinus',
     rhythmRate: profile.hr ?? 76,
     irregularity: 0,
