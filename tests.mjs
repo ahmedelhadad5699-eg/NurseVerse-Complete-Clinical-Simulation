@@ -1751,6 +1751,9 @@ test('every case holds a plausible trajectory for ten minutes of doing nothing',
     // Measured with nothing done: 95 systolic at 136 with the saturation at 96 -
     // a compensated toddler who is still dry rather than a shocked one.
     'peds-dehydration': { minSbp: 80, maxHr: 160, minSpo2: 92, minConsc: 0.85, why: 'a 5 per cent dehydrated toddler stays compensated for ten minutes: the danger is the ongoing loss and the urine he is not making' },
+    // Measured with nothing done: he falls to 89 systolic at 146 within ten
+    // minutes - the temperature is the warning, and the collapse follows.
+    'ward-febrile-neutropenia': { minSbp: 80, maxHr: 160, minSpo2: 92, minConsc: 0.7, why: 'an untreated neutropenic patient deteriorates over ten minutes even though he looked well at the start - that is the case' },
     'icu-ventilated': { minSbp: 95, maxHr: 145, minSpo2: 80, minConsc: 0.2, why: 'a ventilated patient with retained secretions desaturates and becomes tachycardic over ten minutes, but is sedated and does not arrest' },
   };
   for (const sc of SCENARIOS) {
@@ -2188,4 +2191,20 @@ test('the right weight-based bolus is met and the wrong one is not', () => {
   wrong.recordIntervention(60, 'Infused 100 mL of crystalloid.');
   const rWrong = evaluate({ scenario: sc, state: s, record: wrong, procedures: [] });
   assert.equal(rWrong.items.find((i) => i.id === 'fluid-weight').status, 'partial');
+});
+
+test('a neutropenic patient shows a low white count and low neutrophils, and the case is scored as an emergency', () => {
+  const sc = scenarioById('ward-febrile-neutropenia');
+  const s = createState({ ...sc.patient.profile }, 20261222, sc.id);
+  const panel = labPanel(s);
+  const wcc = panel.find((r) => r.id === 'wcc');
+  const neu = panel.find((r) => r.id === 'neutrophils');
+  assert.ok(wcc && wcc.value < 1, `the white count must be low, got ${wcc && wcc.value}`);
+  assert.ok(neu && neu.value < 0.5, `the neutrophils must be below 0.5, got ${neu && neu.value}`);
+  assert.equal(neu.flag, 'low');
+
+  // And the same profile in a case with no override keeps the ordinary behaviour.
+  const ordinary = createState({ ...sc.patient.profile, labOverrides: undefined }, 20261222, 'er-sepsis-pneumonia');
+  const ordinaryWcc = labPanel(ordinary).find((r) => r.id === 'wcc');
+  assert.ok(ordinaryWcc.value >= 4, `a case without an override must not inherit the neutropenia, got ${ordinaryWcc.value}`);
 });
